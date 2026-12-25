@@ -1,54 +1,82 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>潮汐战境 · Tidefall Arena</title>
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css">
-</head>
-<body>
-<section id="lobby">
-  <header>
-    <div class="logo"><svg viewBox="0 0 76 72"><path fill="#ffdf96" d="M38 0 48 20 38 29 28 20ZM5 29 28 39 38 70 48 39 71 29 59 54 38 70 17 54Z"/><path fill="#77fff1" d="M0 9Q27 16 38 37 52 14 76 9L63 26 58 24 38 46 18 24 13 26Z"/></svg><div>潮汐战境<small>TIDEFALL ARENA</small></div></div>
-    <nav><button class="sound" aria-label="音效"></button><button id="help">玩法说明</button></nav>
-  </header>
-  <div class="select">
-    <section id="modes">
-      <h2>选择战场</h2>
-      <button class="mode" id="standard"><div><small>常规模式</small><b>环潮群岛</b><span>三路推进 · 潮兽争夺</span></div></button>
-      <button class="mode" id="brawl"><div><small>大乱斗</small><b>暮光长堤</b><span>单路激战 · 随机英雄</span></div></button>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <title>潮汐战境 · Tidefall Arena</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <section id="lobby">
+      <header>
+        <div class="logo">
+          <svg viewBox="0 0 76 72">
+            <path fill="#ffdf96" d="M38 0 48 20 38 29 28 20ZM5 29 28 39 38 70 48 39 71 29 59 54 38 70 17 54Z" />
+            <path fill="#77fff1" d="M0 9Q27 16 38 37 52 14 76 9L63 26 58 24 38 46 18 24 13 26Z" />
+          </svg>
+          <div>潮汐战境<small>TIDEFALL ARENA</small></div>
+        </div>
+        <nav><button class="sound" aria-label="音效"></button><button id="help">玩法说明</button></nav>
+      </header>
+      <div class="select">
+        <section id="modes">
+          <h2>选择战场</h2>
+          <button class="mode" id="standard">
+            <div><small>常规模式</small><b>环潮群岛</b><span>三路推进 · 潮兽争夺</span></div>
+          </button>
+          <button class="mode" id="brawl">
+            <div><small>大乱斗</small><b>暮光长堤</b><span>单路激战 · 随机英雄</span></div>
+          </button>
+        </section>
+        <section id="stage">
+          <div class="halo"></div>
+          <div id="figure"></div>
+          <div class="caption">
+            <div id="title"></div>
+            <h1></h1>
+          </div>
+        </section>
+        <section id="roster">
+          <h2 id="rosterTitle">选择英雄</h2>
+          <div id="picks"></div>
+          <button id="reroll" hidden></button>
+          <div id="kit"></div>
+        </section>
+      </div>
+      <footer>
+        <button id="play" class="gold">进入战场</button>
+        <div>5 V 5　·　单人对战 AI</div>
+      </footer>
     </section>
-    <section id="stage">
-      <div class="halo"></div><div id="figure"></div><div class="caption"><div id="title"></div><h1></h1></div>
+    <section id="battle" hidden>
+      <canvas id="view"></canvas>
+      <div id="hud">
+        <canvas id="map"></canvas>
+        <div id="clock"></div>
+        <nav><button class="sound" aria-label="音效"></button><button id="pause" aria-label="暂停"></button></nav>
+        <div id="feed"></div>
+        <div id="respawn"></div>
+        <div id="notice"></div>
+        <div id="status">
+          <div id="badge"></div>
+          <div>
+            <b id="health"></b>
+            <div class="meter"><i id="hp"></i></div>
+            <div class="meter"><i id="xp"></i></div>
+            <div id="kda"></div>
+          </div>
+        </div>
+        <button id="shop"></button>
+        <div id="stick"><i></i></div>
+        <div id="actions"></div>
+        <button id="attack" aria-label="普攻"></button>
+      </div>
     </section>
-    <section id="roster">
-      <h2 id="rosterTitle">选择英雄</h2>
-      <div id="picks"></div>
-      <button id="reroll" hidden></button>
-      <div id="kit"></div>
-    </section>
-  </div>
-  <footer><button id="play" class="gold">进入战场</button><div>5 V 5　·　单人对战 AI</div></footer>
-</section>
-<section id="battle" hidden>
-  <canvas id="view"></canvas>
-  <div id="hud">
-    <canvas id="map"></canvas>
-    <div id="clock"></div>
-    <nav><button class="sound" aria-label="音效"></button><button id="pause" aria-label="暂停"></button></nav>
-    <div id="feed"></div>
-    <div id="respawn"></div><div id="notice"></div>
-    <div id="status"><div id="badge"></div><div><b id="health"></b><div class="meter"><i id="hp"></i></div><div class="meter"><i id="xp"></i></div><div id="kda"></div></div></div>
-    <button id="shop"></button>
-    <div id="stick"><i></i></div>
-    <div id="actions"></div>
-    <button id="attack" aria-label="普攻"></button>
-  </div>
-</section>
-<dialog id="modal"></dialog>
-<script src="js/game.js"></script>
-<script src="js/portraits.js"></script>
-<script src="js/render.js"></script>
-<script src="js/app.js"></script>
-</body></html>
+    <dialog id="modal"></dialog>
+    <script src="js/game.js"></script>
+    <script src="js/portraits.js"></script>
+    <script src="js/render.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>
