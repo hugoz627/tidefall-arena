@@ -1,6 +1,6 @@
 // 守潮者立绘，头像与图鉴共用同一组矢量路径。
-function portrait(k,mini=false) {
-  const id='p'+k+(mini?'s':'l')
+function portrait(k,mini=false,suffix='') {
+  const id='p'+k+(mini?'s':'l')+suffix
   const [light,tone,dark,ink,eye,cloth]=[
     ['#adfff8','#26cfc9','#146d85','#0d2447','#48eddf','#e3f5ef'],
     ['#ffdf96','#ff8455','#c74539','#5a1936','#ffb740','#45213b'],
