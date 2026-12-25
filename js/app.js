@@ -3,7 +3,7 @@ const $=s=>document.querySelector(s)
 const $$=s=>[...document.querySelectorAll(s)]
 const {heroes,items,dt,dist,offset}=Tide
 const modal=$('#modal'),view=$('#view')
-let game,scene,pick=0,normalPick=0,brawl=false,rolls=2,frame,prev,lag,sound=true,audio,toastTime=0
+let game,scene,pick=0,normalPick=0,randomPick,brawl=false,rolls=2,frame,prev,lag,sound=true,audio,toastTime=0
 const icons={
   sound:'M3 9H7L12 4V20L7 15H3ZM16 8Q20 12 16 16M19 5Q26 12 19 19',
   mute:'M3 9H7L12 4V20L7 15H3ZM16 9L22 15M16 15L22 9',
@@ -27,7 +27,10 @@ function modeArt(red){
     (red?spire(83,101,.62)+spire(137,89,.82)+'<path fill="#ff9577" d="M0 159L160 58 182 76 68 180H28L161 77 160 73 6 172Z"/>'+spire(151,148,.87):
     spire(139,114,.7)+spire(108,109,1)+spire(81,114,.54)+'<path fill="#78ffe6" d="M38 106L103 113 169 103 118 125 114 164 99 122Z M87 120L97 125 92 165Z"/><path fill="#45997d" d="M20 117L72 86 97 113 137 88 169 110 117 116 92 121Z"/>')+'</svg>'
 }
-function randomHero(){pick=(pick+1+Math.floor(Math.random()*5))%6}
+function randomHero(){
+  pick=randomPick===undefined?Math.floor(Math.random()*6):(pick+1+Math.floor(Math.random()*5))%6
+  randomPick=pick
+}
 function select(){
   const h=heroes[pick]
   $('#standard').classList.toggle('on',!brawl);$('#brawl').classList.toggle('on',brawl)
@@ -45,7 +48,7 @@ function select(){
 $('#standard').insertAdjacentHTML('beforeend',modeArt(false))
 $('#brawl').insertAdjacentHTML('beforeend',modeArt(true))
 $('#standard').onclick=()=>{brawl=false;pick=normalPick;select();tone(330)}
-$('#brawl').onclick=()=>{if(!brawl){brawl=true;randomHero();select();tone(315)}}
+$('#brawl').onclick=()=>{if(!brawl){brawl=true;if(randomPick===undefined)randomHero();else pick=randomPick;select();tone(315)}}
 $('#reroll').onclick=()=>{if(rolls){rolls--;randomHero();select();tone(550)}}
 function tone(freq,duration=.12,last=freq*.42,volume=.055,type='sine'){
   if(!sound||!window.AudioContext)return
@@ -99,9 +102,9 @@ function hud(){
   $('#attack').classList.toggle('cold',p.atk>0)
 }
 const held=new Set()
-let command={},mouse,walkTo,focus,stick,touchMove,aimDrag,fire=false
+let commands=[],mouse,walkTo,focus,stick,touchMove,aimDrag,fire=false
 function reset(){
-  command={};held.clear();mouse=walkTo=focus=stick=touchMove=aimDrag=null;fire=false
+  commands=[];held.clear();mouse=walkTo=focus=stick=touchMove=aimDrag=null;fire=false
   $('#stick i').style.transform=''
 }
 function running(){return game&&game.winner===null&&!modal.open}
@@ -114,12 +117,11 @@ function input(){
   if(dx||dy||touchMove){walkTo=null;focus=null}
   if(walkTo&&dist(p,walkTo)<9)walkTo=null
   const move=touchMove?offset(p,touchMove.a,100):dx||dy?{x:p.x+dx*100,y:p.y+dy*100}:walkTo
-  const data={move,attack:fire||held.has(' '),focus,...command}
-  command={}
+  const data={move,attack:fire||held.has(' '),focus,...commands.shift()}
   return data
 }
 function loop(now){
-  if(!running())return
+  if(!game||modal.open)return
   lag+=Math.min(.15,(now-prev)/1000);prev=now
   while(lag>=dt&&game.winner===null){game.step(input());events();lag-=dt}
   scene.draw(walkTo,focus,aimDrag)
@@ -159,7 +161,7 @@ function start(){
 function lobby(){
   cancelAnimationFrame(frame);modal.close();game=null;scene=null;reset()
   $('#battle').hidden=true;$('#lobby').hidden=false
-  rolls=2;if(brawl)randomHero()
+  rolls=2;randomPick=undefined;if(brawl)randomHero()
   select()
 }
 function skill(i,aim){
@@ -168,7 +170,7 @@ function skill(i,aim){
   if(i===2&&p.level<3){toast('3 级解锁终极技');return}
   if(p.cd[i]>0||!p.hp)return
   if(p.stun>0){toast('眩晕中',.65);return}
-  command={skill:i,aim}
+  commands.push({skill:i,aim})
   if(i===0&&[0,2,5].includes(p.kind)||i===1&&[1,3].includes(p.kind)||i===2&&p.kind===5)walkTo=null
 }
 function dialog(title,body,buttons){
@@ -216,7 +218,8 @@ view.onpointerdown=e=>{
   if(!running())return
   const p=scene.world(e.clientX,e.clientY)
   focus=game.units.find(v=>v.hp&&v.team!==0&&dist(v,p)<v.r+14&&!game.locked(v))
-  walkTo=focus?null:p
+  const margin=brawl?154:95
+  walkTo=focus?null:{x:Tide.clamp(65,p.x,game.map.w-65),y:Tide.clamp(margin,p.y,game.map.h-margin)}
 }
 view.oncontextmenu=e=>e.preventDefault()
 window.addEventListener('keydown',e=>{

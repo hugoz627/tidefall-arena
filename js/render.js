@@ -367,6 +367,41 @@ function renderer(g,canvas,mini) {
       ring(0,0,a*.93,'#ffffffe0',t*1.8+1,[22,9])
     }
     if(f.kind==='zone'){
+      const phase=((f.life-f.t)/f.wait)%1
+      if(f.kindId===1){
+        for(let i=0;i<9;i++){
+          const x=Math.cos(i*2.4)*r*.73,y=Math.sin(i*2.4)*r*.61
+          const d=(phase+i*.36)%1
+          at(x+85*(1-d),y-159*(1-d),.49)
+          path('#ff9350b0',[-7,0,0,-74,7,0])
+          path('#ffe9a5',[-4,0,0,-41,4,0])
+          crystal(0,0,6,'#ff7744')
+          end()
+        }
+      }else if(f.kindId===0){
+        for(let i=0;i<3;i++){
+          at(0,0,phase*1.4+i*tau/3)
+          ctx.beginPath()
+          ctx.arc(0,0,r*.92,-1.2,.38)
+          ctx.bezierCurveTo(r*.72,-r*.58,r*.18,-r*.12,r*.33,r*.03)
+          ctx.quadraticCurveTo(r*.2,-r*.25,Math.cos(-1.2)*r*.92,Math.sin(-1.2)*r*.92)
+          fill('#5beeddaa','#baffff',3)
+          end()
+        }
+      }else{
+        for(let i=0;i<10;i++){
+          at(0,0,g.time*.4+i*tau/10)
+          if(f.kindId===4){
+            oval(0,r*.53,r*.08,r*.39,'#adff781f','#cdffa688',2)
+            oval(0,r*.85,4,8,'#e6ffbf')
+          }else{
+            const x=Math.sin(2*tau/5)*r*.8,y=Math.cos(2*tau/5)*r*.8
+            if(i%2===0)path(null,[0,r*.8,x,y],'#ebd2ffb5',3)
+            crystal(0,r*(.8-phase*.4),8,'#f2c2ff')
+          }
+          end()
+        }
+      }
       oval(0,0,r,r,c+'1a',f.enemy?pink:cyan,3);ctx.rotate(g.time)
       ring(0,0,r*.91,c,4,[32,12])
       for(let i=0;i<8;i++){ctx.rotate(pi/4);crystal(0,r*.79,7,c)}

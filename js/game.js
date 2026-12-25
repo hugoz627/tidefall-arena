@@ -119,7 +119,7 @@ const Tide = (() => {
       if(u.xp>=100+u.level*22) {
         u.xp-=100+u.level*22
         u.level++;u.max+=95;u.power+=9
-        if(u.hp>0){ u.hp+=95; fx('text',u,0,'#ffde86',1,{text:'等级 '+u.level}) }
+        if(u.hp>0){ u.hp+=95; if(!u.bot)fx('text',u,0,'#ffde86',1,{text:'等级 '+u.level,dx:64}) }
         if(!u.bot) emit('level')
       }
     }
@@ -146,7 +146,7 @@ const Tide = (() => {
       u.hp=Math.max(0,u.hp-value)
       fx('spark',u,u.r+10,color(src),.23,{a:angle(src,u)})
       if(!src.bot&&hero||u===game.player){
-        fx('text',u,0,u===game.player?'#ff9494':'#fff1b5',.64,{text:String(Math.round(value)),dx:(u.id%5-2)*7})
+        if(value>0)fx('text',u,0,u===game.player?'#ff9494':'#fff1b5',.64,{text:String(Math.round(value)),dx:(game.tick%3-1)*27})
         emit('hit',{hurt:u===game.player})
       }
       if(u.hp>0) return
@@ -245,7 +245,7 @@ const Tide = (() => {
       function dash(q){fx('line',u,dist(u,q),c,.26,{a:angle(u,q),width:22}); move(u,q,500)}
       function pulse(q,r,m,s=0,slow=0) {fx('ring',q,r,c,.52);area(u,q,r,m,s,slow)}
       function zone(q,r,m,count,wait,stun=0,health=0){
-        fx('zone',q,r,c,wait*count+.18,{enemy:u.team===1})
+        fx('zone',q,r,c,wait*count+.18,{enemy:u.team===1,kindId:k,wait})
         fields.push({u,q:{x:q.x,y:q.y},r,m,count,t:wait,wait,stun,c,health})
       }
       if(i===0){
