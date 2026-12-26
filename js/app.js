@@ -80,11 +80,45 @@ function modeArt(red) {
   )
 }
 function randomHero() {
-  pick = randomPick === undefined ? Math.floor(Math.random() * 6) : (pick + 1 + Math.floor(Math.random() * 5)) % 6
+  pick =
+    randomPick === undefined ? Math.floor(Math.random() * 6) : (pick + 1 + Math.floor(Math.random() * 5)) % 6
   randomPick = pick
 }
 function select() {
   const h = heroes[pick]
+  const ctx = $('#miniature').getContext('2d')
+  ctx.clearRect(0, 0, 240, 240)
+  const b = brushes(ctx)
+  b.at(112, 209, 0, 1.78)
+  b.oval(0, 1, 46, 12, '#08152d', '#68c6ca', 1.6)
+  unitPainter({ time: 0 }, b).champion({
+    id: 0,
+    kind: pick,
+    team: 0,
+    face: 0.36,
+    wind: 0,
+    swing: 0,
+    casting: 0,
+    hit: 0,
+    recoil: 0,
+  })
+  b.end()
+  $('#approach').textContent = [
+    '近战突进 · 新手推荐',
+    '远程输出',
+    '前排守护 · 新手推荐',
+    '远程控制',
+    '治疗支援',
+    '近战收割',
+  ][pick]
+  $('#tip').textContent = [
+    '跟兵进场，掠潮贴近后用回澜护身。',
+    '站在队友身后射击，用逆焰拉开距离。',
+    '举盾冲进人群，用铁壁保护队友。',
+    '星爆封路，留闪烁躲开敌方突进。',
+    '缚枝留人，靠近受伤队友释放新芽。',
+    '绕到侧翼，用终夜追击残血敌人。',
+  ][pick]
   $('#standard').classList.toggle('on', !brawl)
   $('#brawl').classList.toggle('on', brawl)
   $('#rosterTitle').textContent = brawl ? '随机英雄' : '选择英雄'
@@ -210,7 +244,8 @@ function events() {
       scene.shake = e.i === 2 ? 6 : 2
       tone(e.i === 2 ? 86 : 180, 0.34, 710, 0.074, 'triangle')
     }
-    if (e.type === 'kill' || e.type === 'objective') tone(e.team === 0 ? 620 : 240, 0.5, e.team === 0 ? 920 : 84)
+    if (e.type === 'kill' || e.type === 'objective')
+      tone(e.team === 0 ? 620 : 240, 0.5, e.team === 0 ? 920 : 84)
     if (e.type === 'level') {
       toast(game.player.level === 3 ? '升至 3 级 · 终极技已解锁' : '升至 ' + game.player.level + ' 级')
       tone(440, 0.4, 980)
@@ -244,6 +279,8 @@ function hud() {
   label('#respawn', p.hp ? '' : Math.ceil(p.respawn) + ' 秒后复活')
   if (toastTime <= game.time) label('#notice', '')
   html('#feed', game.feed.map((f) => '<div class="team' + f.team + '">' + f.label + '</div>').join(''))
+  guidance()
+  $('#attack').style.setProperty('--cool', Math.max(0, p.atk / p.rate) * 360 + 'deg')
   p.cd.forEach((t, i) => {
     const el = $('#skill' + i),
       locked = i === 2 && p.level < 3
@@ -252,6 +289,54 @@ function hud() {
     label('#skill' + i + ' b', locked ? '3级' : t > 0 ? t.toFixed(t > 1 ? 0 : 1) : '')
   })
   $('#attack').classList.toggle('cold', p.atk > 0)
+}
+// 指引随玩家动作推进。跳过后本次页面会话不再弹出。
+const coarse = () => matchMedia('(pointer:coarse)').matches
+let guide = 0,
+  guideSince = 0,
+  skipGuide = false,
+  cancel = false,
+  usedAttack = false,
+  usedSkill = false
+function guidance() {
+  const p = game.player
+  const lane = game.map.lanes
+    .map((_, i) => i)
+    .sort((a, b) => Math.abs(game.map.point(a, p.x).y - p.y) - Math.abs(game.map.point(b, p.x).y - p.y))[0]
+  const target = game.locked(game.cores[1])
+    ? game.buildings.find((u) => u.team === 1 && u.hp && u.lane === lane && !game.locked(u))
+    : game.cores[1]
+  const place = brawl ? '长堤' : ['上路', '中路', '下路'][lane]
+  const name = target.type === 'core' ? '摧毁敌方潮井' : place + (target.rank ? ' · 击破外塔' : ' · 击破内塔')
+  const risk = game.buildings.some((u) => u.team === 1 && u.hp && p.hp && dist(p, u) <= u.range + p.r)
+  label('#objective', risk ? '已进入敌塔射程' : name)
+  $('#objective').classList.toggle('danger', risk)
+  scene.objective = target
+  if (skipGuide || guide >= 4) return
+  const touch = coarse(),
+    age = game.time - guideSince
+  usedAttack ||= !!(fire || held.has(' ') || focus || p.atk > 0)
+  usedSkill ||= p.cd.some((t) => t > 0)
+  const done = [dist(p, p.place) > 78, usedAttack, usedSkill, true]
+  if (done[guide] && age >= [0.6, 1, 1, 7][guide]) {
+    guide++
+    guideSince = game.time
+  }
+  $('#guide').hidden = guide >= 4
+  if (guide >= 4) return
+  const tips = [
+    touch ? '左下摇杆向右走，也能点地面移动' : '按 D 向右走，或点击地面移动',
+    touch ? '按住剑钮普攻，点敌追击，摇杆取消' : '按住空格普攻，点敌追击，移动取消',
+    touch ? '拖技能瞄准，松手释放，轻点自动选敌' : '鼠标指向敌人，按住 Q 预览，松开施放',
+    '让兵线先扛塔，普攻拆外塔、内塔和潮井',
+  ]
+  label('#step', guide + 1 + '/4　' + ['金圈是你', '跟随兵线', '施放技能', '推塔取胜'][guide])
+  label('#hint', tips[guide])
+  label('#skip', guide === 3 ? '完成' : '跳过')
+}
+$('#skip').onclick = () => {
+  skipGuide = true
+  $('#guide').hidden = true
 }
 const held = new Set()
 let commands = [],
@@ -266,7 +351,8 @@ function reset() {
   commands = []
   held.clear()
   mouse = walkTo = focus = stick = touchMove = aimDrag = null
-  fire = false
+  fire = cancel = false
+  $('#cancelAim').hidden = true
   $('#stick i').style.transform = ''
 }
 function running() {
@@ -275,9 +361,10 @@ function running() {
 function input() {
   const p = game.player
   if (!p.hp) {
+    if (aimDrag) releaseAim(true)
     walkTo = focus = null
   }
-  if (focus && !focus.hp) focus = null
+  if (focus && (!focus.hp || game.locked(focus))) focus = null
   const dx = Number(held.has('d') || held.has('arrowright')) - Number(held.has('a') || held.has('arrowleft'))
   const dy = Number(held.has('s') || held.has('arrowdown')) - Number(held.has('w') || held.has('arrowup'))
   if (dx || dy || touchMove) {
@@ -285,12 +372,14 @@ function input() {
     focus = null
   }
   if (walkTo && dist(p, walkTo) < 9) walkTo = null
+  const direction = TideView.inverse(dx, dy)
   const move = touchMove
     ? offset(p, touchMove.a, 100)
     : dx || dy
-      ? { x: p.x + dx * 100, y: p.y + dy * 100 }
+      ? { x: p.x + direction.x * 100, y: p.y + direction.y * 100 }
       : walkTo
-  const data = { move, attack: fire || held.has(' '), focus, ...commands.shift() }
+  const data = { move, attack: fire || held.has(' '), focus, cancel, ...commands.shift() }
+  cancel = false
   return data
 }
 function loop(now) {
@@ -302,6 +391,7 @@ function loop(now) {
     events()
     lag -= dt
   }
+  if (aimDrag) aimDrag.aim = aimPoint(aimDrag)
   scene.draw(walkTo, focus, aimDrag)
   hud()
   if (game.winner !== null) {
@@ -321,6 +411,10 @@ function start() {
   reset()
   tone(240, 0.45, 570)
   game = Tide.create({ pick, brawl })
+  guide = guideSince = toastTime = 0
+  usedAttack = usedSkill = false
+  $('#guide').hidden = skipGuide
+  $('#attack span').textContent = coarse() ? '普攻' : '空格 普攻'
   $('#lobby').hidden = true
   $('#battle').hidden = false
   scene = renderer(game, view, $('#map'))
@@ -333,40 +427,42 @@ function start() {
         '">' +
         icon(signs[pick][i]) +
         '<b></b><span>' +
-        keys[i] +
-        ' ' +
+        (coarse() ? '' : keys[i] + ' ') +
         name +
         '</span></button>',
     )
     .join('')
   $$('#actions button').forEach((el, i) => {
     el.onpointerdown = (e) => {
-      if (!running()) return
+      if (!running() || aimDrag || !ready(i)) return
       el.setPointerCapture(e.pointerId)
       aimDrag = { i, x: e.clientX, y: e.clientY, id: e.pointerId }
+      $('#cancelAim').hidden = false
     }
     el.onpointermove = (e) => {
       if (aimDrag?.id !== e.pointerId) return
       const dx = e.clientX - aimDrag.x,
         dy = e.clientY - aimDrag.y
-      aimDrag.aim =
-        Math.hypot(dx, dy) < 12
-          ? null
-          : offset(
-              game.player,
-              Math.atan2(dy, dx),
-              heroes[pick].skills[i][2] * Math.min(1, Math.hypot(dx, dy) / 80),
-            )
+      const r = $('#cancelAim').getBoundingClientRect()
+      aimDrag.cancel =
+        e.clientX >= r.left - 10 &&
+        e.clientX <= r.right + 10 &&
+        e.clientY >= r.top - 16 &&
+        e.clientY <= r.bottom + 16
+      $('#cancelAim').classList.toggle('active', aimDrag.cancel)
+      const d = TideView.inverse(dx, dy)
+      aimDrag.vector =
+        Math.hypot(dx, dy) < 12 ? null : { a: Math.atan2(d.y, d.x), len: Math.min(1, Math.hypot(dx, dy) / 72) }
     }
     el.onpointerup = (e) => {
-      if (aimDrag?.id === e.pointerId) {
-        skill(i, aimDrag.aim)
-        aimDrag = null
-      }
+      if (aimDrag?.id === e.pointerId) releaseAim()
     }
-    el.onpointercancel = () => (aimDrag = null)
+    el.onlostpointercapture = el.onpointercancel = (e) => {
+      if (aimDrag?.id === e.pointerId) releaseAim(true)
+    }
   })
-  toast(brawl ? '击破两塔，摧毁敌方潮井' : '击穿任意一路，摧毁敌方潮井', 3)
+  scene.draw()
+  hud()
   resume()
 }
 function lobby() {
@@ -382,7 +478,25 @@ function lobby() {
   if (brawl) randomHero()
   select()
 }
-function skill(i, aim) {
+function aimPoint(drag) {
+  if (drag.key) {
+    if (!mouse) return null
+    return scene.world(mouse.x, mouse.y)
+  }
+  const v = drag.vector
+  return v ? offset(game.player, v.a, heroes[pick].skills[drag.i][2] * v.len) : null
+}
+function releaseAim(abort = false) {
+  const drag = aimDrag
+  aimDrag = null
+  $('#cancelAim').hidden = true
+  $('#cancelAim').classList.remove('active')
+  if (!abort && !drag.cancel && ready(drag.i)) {
+    const aim = aimPoint(drag)
+    skill(drag.i, aim ? { x: aim.x, y: aim.y } : null)
+  }
+}
+function ready(i) {
   if (!running()) return
   const p = game.player
   if (i === 2 && p.level < 3) {
@@ -394,9 +508,17 @@ function skill(i, aim) {
     toast('眩晕中', 0.65)
     return
   }
+  return true
+}
+function skill(i, aim) {
+  const p = game.player
   commands.push({ skill: i, aim })
-  if ((i === 0 && [0, 2, 5].includes(p.kind)) || (i === 1 && [1, 3].includes(p.kind)) || (i === 2 && p.kind === 5))
-    walkTo = null
+  if (
+    (i === 0 && [0, 2, 5].includes(p.kind)) ||
+    (i === 1 && [1, 3].includes(p.kind)) ||
+    (i === 2 && p.kind === 5)
+  )
+    walkTo = focus = null
 }
 function dialog(title, body, buttons) {
   cancelAnimationFrame(frame)
@@ -507,7 +629,7 @@ $('#play').onclick = start
 $('#help').onclick = () =>
   dialog(
     '玩法说明',
-    '<p>你与四名 AI 队友从左侧出发。跟随兵线，先拆外塔、再拆内塔。打通任一路即可攻击敌方潮井。靠近己方潮井快速回血。</p><p>键鼠　WASD / 方向键移动，按住空格普攻，点击地面移动或点敌追击。鼠标指向目标，Q / E / R 施法。B 打开商店，Esc 暂停。</p><p>触屏　左下摇杆移动，按住剑钮普攻。轻触技能自动瞄准，拖动技能选方向和距离，松手施放。</p><p>升至 3 级解锁大招。击杀潮兽可让全队增伤 25%，持续 32 秒。乱斗桥上拾取补给可回血加速。涨潮后击杀领先方的攻城艇逐渐增强。</p>',
+    '<p>你与四名 AI 队友从左侧出发。跟随兵线，先拆外塔、再拆内塔。打通任一路即可攻击敌方潮井。靠近己方潮井快速回血。</p><p>键鼠　WASD / 方向键移动，按住空格普攻，点击地面移动或点敌追击。鼠标指向目标，按住 Q / E / R 预览，松开施法，右键取消。X 停止追击。B 打开商店，Esc 暂停。</p><p>触屏　左下摇杆移动，按住剑钮普攻。轻触技能自动瞄准，拖动技能选方向和距离，松手施放，拖入取消区放弃。轻点小地图可远距离移动。</p><p>升至 3 级解锁大招。击杀潮兽可让全队增伤 25%，持续 32 秒。乱斗桥上拾取补给可回血加速。涨潮后击杀领先方的攻城艇逐渐增强。</p>',
     [['知道了', resume]],
   )
 $('#pause').innerHTML = icon('pause')
@@ -533,7 +655,8 @@ joystick.onpointermove = (e) => {
     dy = e.clientY - stick.y,
     r = Math.min(stick.r, Math.hypot(dx, dy)),
     a = Math.atan2(dy, dx)
-  touchMove = r > 6 ? { a } : null
+  const v = TideView.inverse(dx, dy)
+  touchMove = r > 6 ? { a: Math.atan2(v.y, v.x) } : null
   $('#stick i').style.transform = 'translate(' + r * Math.cos(a) + 'px,' + r * Math.sin(a) + 'px)'
 }
 joystick.onlostpointercapture = () => {
@@ -545,19 +668,41 @@ view.onpointermove = (e) => {
 }
 view.onpointerdown = (e) => {
   if (!running()) return
-  const p = scene.world(e.clientX, e.clientY)
-  focus = game.units.find((v) => v.hp && v.team !== 0 && dist(v, p) < v.r + 14 && !game.locked(v))
+  if (aimDrag) {
+    if (e.button === 2) releaseAim(true)
+    return
+  }
+  const map = e.currentTarget === $('#map')
+  const p = map ? scene.miniWorld(e.clientX, e.clientY) : scene.world(e.clientX, e.clientY)
+  focus = map ? null : scene.targetAt(e.clientX, e.clientY)
+  if (focus && game.locked(focus)) {
+    toast(focus.type === 'core' ? '先拆通一路的两座塔' : '先拆同路外塔', 1.6)
+    focus = null
+    return
+  }
   const margin = brawl ? 154 : 95
   walkTo = focus
     ? null
     : { x: Tide.clamp(65, p.x, game.map.w - 65), y: Tide.clamp(margin, p.y, game.map.h - margin) }
 }
+$('#map').onpointerdown = view.onpointerdown
 view.oncontextmenu = (e) => e.preventDefault()
 window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase()
   if (!running()) return
   e.preventDefault()
   if (e.repeat) return
+  if (k === 'escape' && aimDrag) {
+    releaseAim(true)
+    return
+  }
+  if (k === 'x') {
+    if (aimDrag) releaseAim(true)
+    walkTo = focus = null
+    held.delete(' ')
+    cancel = true
+    return
+  }
   if (k === 'escape' || k === 'p') {
     pause()
     return
@@ -568,13 +713,22 @@ window.addEventListener('keydown', (e) => {
   }
   held.add(k)
   const i = keys.indexOf(k.toUpperCase())
-  if (i >= 0) skill(i, mouse ? scene.world(mouse.x, mouse.y) : null)
+  if (i >= 0 && !aimDrag && ready(i)) aimDrag = { i, key: k }
 })
-window.addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()))
+window.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase()
+  held.delete(k)
+  if (aimDrag?.key === k) releaseAim()
+})
 modal.oncancel = (e) => {
   e.preventDefault()
   if (!game || game.winner === null) resume()
 }
 window.addEventListener('blur', pause)
+window.addEventListener('resize', () => {
+  if (!running()) return
+  if (aimDrag) releaseAim(true)
+  scene.draw(walkTo, focus)
+})
 sounds()
 select()

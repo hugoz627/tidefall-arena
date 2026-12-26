@@ -1,622 +1,80 @@
-// 静态地形预绘一次，场上单位、弹道与粒子随镜头重绘。
+// 画面分为投影地表、立面、空中弹道和屏幕文字四层。
 function renderer(g, canvas, mini) {
-  const { w, h, mid, base, lanes } = g.map
-  const sea = document.createElement('canvas')
-  const { dist, angle, clamp, offset, heroes } = Tide
-  const { brawl, player } = g,
-    pi = Math.PI,
-    tau = pi * 2
-  sea.width = w
-  sea.height = h
-  let ctx = sea.getContext('2d'),
-    seed = 4763
-  const rand = () => (seed = Math.imul(48271, seed) >>> 0) / 4294967296
-  const ink = '#101933',
-    gold = '#efbc66',
-    white = '#fff5ca',
-    cyan = '#4af9df',
-    pink = '#ff6474'
-  const palette = [cyan, pink, '#ffc455']
-  function fill(c, s, l = 1) {
-    if (c) {
-      ctx.fillStyle = c
-      ctx.fill()
-    }
-    if (s) {
-      ctx.strokeStyle = s
-      ctx.lineWidth = l
-      ctx.stroke()
-    }
-  }
-  function oval(x, y, r, ry, c, s, l) {
-    ctx.beginPath()
-    ctx.ellipse(x, y, r, ry, 0, 0, tau)
-    fill(c, s, l)
-  }
-  function path(c, d, s, l = 1) {
-    ctx.beginPath()
-    ctx.moveTo(d[0], d[1])
-    for (let i = 2; i < d.length; i += 2) ctx.lineTo(d[i], d[i + 1])
-    if (c) ctx.closePath()
-    fill(c, s, l)
-  }
-  function rect(x, y, width, height, c) {
-    ctx.fillStyle = c
-    ctx.fillRect(x, y, width, height)
-  }
-  function grad(a, b, y1, y2) {
-    const v = ctx.createLinearGradient(0, y1, 0, y2)
-    v.addColorStop(0, a)
-    v.addColorStop(1, b)
-    return v
-  }
-  function glow(x, y, r, c) {
-    const v = ctx.createRadialGradient(x, y, 0, x, y, r)
-    v.addColorStop(0, c)
-    v.addColorStop(1, c.slice(0, 7) + '00')
-    oval(x, y, r, r, v)
-  }
-  function at(x, y, a = 0, s = 1) {
-    ctx.save()
-    ctx.translate(x, y)
-    ctx.rotate(a)
-    ctx.scale(s, s)
-  }
-  const end = () => ctx.restore()
-  function crystal(x, y, r, c) {
-    at(x, y, 0, r / 10)
-    path(c, [0, -17, 10, 0, 0, 16, -10, 0], ink, 1)
-    path('#fff9', [0, -17, -10, 0, 0, -2, 10, 0])
-    path('#0a183355', [0, -2, 10, 0, 0, 16])
-    path('#fff', [0, -16, 3, -4, 0, -3, -6, -1])
-    end()
-  }
-  function ring(x, y, r, c, width, dash = []) {
-    ctx.setLineDash(dash)
-    oval(x, y, r, r, null, c, width)
-    ctx.setLineDash([])
-  }
-  function stone(x, y, s) {
-    at(x, y, rand() * 0.8 - 0.4, s)
-    oval(4, 8, 19, 13, '#071b2a69')
-    path('#193347', [-17, -1, -10, -13, 8, -16, 18, -6, 15, 8, 5, 14, -16, 9])
-    path(brawl ? '#805579' : '#47717a', [-17, -1, -10, -13, 8, -16, 18, -6, 10, 5, -4, 5])
-    path(brawl ? '#d67785' : '#81a894', [-14, -6, -8, -13, 8, -16, 14, -10, 0, -10])
-    end()
-  }
-  function plant(x, y, s) {
-    at(x, y, rand() * tau, s)
-    oval(0, 8, 28, 25, '#08202e55')
-    for (let i = 0; i < 10; i++) {
-      ctx.rotate(2.4)
-      const r = 17 + rand() * 28
-      path(i % 2 ? '#126057' : '#164b53', [-9, 2, -10, -r * 0.55, 0, -r, 9, -r * 0.5, 6, 3])
-      path(i % 2 ? '#439965' : '#28846e', [0, -r, -10, -r * 0.55, -3, -6])
-      path('#91c67a', [0, -r, -2, -r * 0.7, -6, -r * 0.74])
-    }
-    for (let i = 0; i < 5; i++) {
-      ctx.rotate(1.26)
-      path('#72b875', [-6, 0, 0, -19, 7, -6, 4, 0])
-    }
-    if (rand() < 0.34)
-      for (let i = 0; i < 6; i++) {
-        ctx.rotate(1.05)
-        oval(0, 7, 3, 7, '#ffae63')
-      }
-    end()
-  }
-  function floor(x, y, r) {
-    at(x, y, 0, r / 100)
-    for (let i = 0; i < 16; i++) {
-      ctx.rotate(tau / 16)
-      path(i % 2 ? '#436179' : '#527786', [-18, -96, 18, -96, 14, -74, -14, -74], ink, 1)
-      path('#d5aa65', [-17, -95, 0, -99, 18, -95, 0, -94])
-    }
-    ring(0, 0, 67, '#d4b47399', 2)
-    end()
-  }
-  function land() {
-    ctx.lineJoin = 'round'
-    ctx.lineCap = 'round'
-    rect(0, 0, w, h, brawl ? grad('#381f4a', '#a94c65', 0, h) : grad('#164c62', '#12727b', 0, h))
-    for (let i = 0; i < 3600; i++) {
-      const x = rand() * w,
-        y = rand() * h,
-        r = 4 + rand() * 58
-      path(null, [x, y, x + r * 0.5, y - 4, x + r, y], rand() < 0.5 ? '#ffedbf26' : '#05244435', rand() * 4)
-    }
-    if (!brawl) {
-      const isle = [
-        67, 710, 285, 405, 604, 150, 1110, 71, 1650, 142, 2150, 71, 2696, 150, 3015, 405, 3233, 710, 3290, 1100,
-        3170, 1483, 2722, 1931, 2200, 1980, 1650, 1882, 1100, 1980, 578, 1931, 130, 1483, 10, 1100,
-      ]
-      for (const [s, l] of [
-        ['#a2faff77', 64],
-        ['#29939a', 55],
-        ['#0c314a', 42],
-        ['#486d6d', 22],
-      ])
-        path(null, [...isle, 67, 710], s, l)
-      path(grad('#346b5c', '#204d52', 0, h), isle)
-      for (let i = 0; i < 1200; i++) {
-        const x = rand() * w,
-          y = rand() * h
-        oval(x, y, 10 + rand() * 70, 6 + rand() * 33, rand() < 0.5 ? '#a3efbf09' : '#091d3910')
-      }
-      // 两片浅湾与潮兽祭坛
-      for (const u of g.units.filter((v) => v.type === 'beast')) {
-        oval(u.x, u.y, 360, 226, '#256065', '#56857a', 14)
-        oval(u.x, u.y, 303, 200, grad('#13465c', '#168c90', u.y - 200, u.y + 200), '#63b5a6', 5)
-        for (let i = 0; i < 70; i++) {
-          const x = rand() * 460 - 230,
-            y = rand() * 235 - 117
-          oval(u.x + x, u.y + y, rand() * 31, 2, '#a7ffe433')
-        }
-        floor(u.x, u.y, 127)
-        for (let i = 0; i < 18; i++)
-          stone(u.x + 313 * Math.cos(i * 1.2), u.y + 205 * Math.sin(i * 1.2), 0.7 + rand() * 1.05)
-      }
-    } else {
-      for (let i = 0; i < 62; i++) {
-        const x = rand() * w,
-          y = rand() < 0.5 ? rand() * 108 : h - rand() * 108
-        glow(x, y, 80, '#fc697e77')
-        stone(x, y, rand() * 2.5 + 1)
-        crystal(x, y - 28, 20, '#ff806f')
-      }
-      rect(0, 121, w, h - 242, '#261d39')
-      rect(0, 141, w, h - 282, grad('#473653', '#7b546a', 143, h - 143))
-      for (let i = 0; i < 2; i++)
-        for (let x = 0; x < w; x += 86) {
-          const y = i ? h - 150 : 150
-          rect(x, y - 23, 84, 48, '#28213b')
-          rect(x, y - 24, 83, 33, '#866381')
-          rect(x, y - 24, 83, 4, '#ed9e81')
-          if (x % 344 === 0) {
-            floor(x, y, 48)
-            crystal(x, y - 22, 19, '#ff7664')
-            glow(x, y - 22, 55, '#ff774cb5')
-          }
-        }
-    }
-    const size = brawl ? 382 : 214
-    for (const lane of lanes) {
-      for (const [add, c] of [
-        [26, '#162e40aa'],
-        [20, brawl ? '#c78780' : '#97a489'],
-        [14, brawl ? '#583e5a' : '#426360'],
-        [0, brawl ? '#705670' : '#66877e'],
-      ])
-        path(null, lane.flat(), c, size + add)
-      for (let j = 1; j < lane.length; j++) {
-        const [x, y] = lane[j - 1],
-          [x2, y2] = lane[j],
-          a = Math.atan2(y2 - y, x2 - x)
-        at(x, y, a)
-        const len = Math.hypot(x2 - x, y2 - y)
-        for (let row = -2; row < 2; row++) {
-          for (let d = 38 + Math.abs(row % 2) * 29; d < len; d += 82) {
-            const r = size / 4,
-              Y = row * r
-            path(
-              rand() < 0.5 ? '#fff1cc12' : '#0618380b',
-              [d - 37, Y + 2, d + 28, Y + 2, d + 40, Y + 14, d + 40, Y + r - 3, d - 38, Y + r - 3],
-              '#1d405024',
-              1,
-            )
-          }
-        }
-        for (let d = 94; d < len; d += 184) {
-          for (const s of [-1, 1])
-            path(
-              null,
-              [d - 9, s * (size / 2 - 26), d, s * (size / 2 - 16), d + 9, s * (size / 2 - 26)],
-              '#ffe39899',
-              3,
-            )
-        }
-        end()
-      }
-    }
-    for (let i = 0; i < 5200; i++) {
-      const x = rand() * w,
-        y = rand() * h
-      if (y > 126 && y < h - 126)
-        oval(x, y, 1 + rand() * 4, 1 + rand() * 2, rand() < 0.65 ? '#1220341f' : '#fff5c623')
-    }
-    if (!brawl) {
-      for (let i = 0; i < 460; i++) {
-        const x = rand() * w,
-          y = rand() * h
-        const free = lanes.every(
-          (_, l) => Math.abs(y - g.map.point(l, x).y) > (l !== 1 && (x < 700 || x > w - 700) ? 221 : 155),
-        )
-        if (!free || x < 320 || x > w - 320 || g.units.some((u) => u.type === 'beast' && dist(u, { x, y }) < 260))
-          continue
-        for (let j = 0; j < 3; j++) {
-          const X = x + rand() * 82 - 41,
-            Y = y + rand() * 64 - 32
-          if (j !== 1) plant(X, Y, 0.46 + rand() * 1.15)
-          else stone(X, Y, 1.1 + rand() * 1.8)
-        }
-      }
-    }
-    for (const u of g.buildings) {
-      floor(u.x, u.y, u.type === 'core' ? 148 : 79)
-      if (u.type !== 'tower') continue
-      for (const side of [-1, 1]) {
-        const x = u.x + (u.team ? 100 : -100),
-          y = u.y + side * (brawl ? 195 : 122)
-        at(x, y, 0, 0.84)
-        oval(12, 9, 32, 12, '#0815314d')
-        oval(0, 0, 18, 10, ink, gold, 2)
-        rect(-3, -87, 6, 87, gold)
-        crystal(0, -89, 6, gold)
-        ctx.scale(u.team ? -1 : 1, 1)
-        path(u.team ? '#c73c5c' : '#148997', [2, -78, 31, -71, 68, -78, 54, -58, 65, -40, 24, -38, 2, -45], ink, 2)
-        path(palette[u.team], [3, -76, 29, -69, 65, -75, 32, -63, 3, -72])
-        path(white, [16, -59, 29, -66, 43, -60, 32, -47, 28, -55])
-        end()
-      }
-    }
-    floor(w / 2, mid, brawl ? 154 : 98)
-    at(w / 2, mid)
-    for (let i = 0; i < 8; i++) {
-      ctx.rotate(pi / 4)
-      path('#efcb8988', [-6, -19, 0, -58, 6, -19, 0, -9])
-    }
-    end()
-  }
-  land()
-  ctx = canvas.getContext('2d')
-  const scene = {
-    shake: 0,
-    draw,
-    world: (x, y) => ({ x: camX + (x - width / 2) / scale, y: camY + (y - height / 2) / scale }),
-  }
+  const { w, h, lanes } = g.map,
+    { player, brawl } = g
+  const { dist, clamp, angle } = Tide,
+    { project, inverse, ground } = TideView
+  const b = brushes(canvas.getContext('2d', { alpha: false }))
+  const {
+    ctx,
+    pi,
+    tau,
+    at,
+    end,
+    path,
+    rect,
+    oval,
+    grad,
+    glow,
+    ring,
+    fill,
+    gem,
+    crystal,
+    palette,
+    ink,
+    white,
+    gold,
+  } = b
+  const [cyan, pink] = palette
+  const { champion, soldier, beast, building } = unitPainter(g, b)
+  const land = terrain(g),
+    sprite = scenery()
   let width,
     height,
     scale,
-    camX = player.x,
-    camY = player.y
-  function building(u, c) {
-    const core = u.type === 'core',
-      r = core ? 63 : 39,
-      bob = Math.sin(g.time * 2 + u.id) * 4
-    oval(0, 12, r * 1.24, r * 0.92, '#0a162f88')
-    if (!u.hp) {
-      for (let i = 0; i < 6; i++) {
-        ctx.rotate(pi / 3)
-        oval(0, 21, 11, 14, '#354756', ink, 2)
-      }
-      return
-    }
-    for (let i = 0; i < 8; i++) {
-      at(0, 0, (i * pi) / 4, r / 45)
-      path('#34405a', [-20, -31, 0, -53, 20, -31, 12, -23, -12, -23], ink, 2)
-      path(gold, [-12, -35, 0, -51, 12, -35, 0, -43])
-      end()
-    }
-    oval(0, 0, r * 0.88, r * 0.69, ink, gold, 3)
-    oval(0, -6, r * 0.7, r * 0.52, c)
-    if (!core) {
-      path('#485d73', [-28, -6, -20, -51, -33, -80, 34, -80, 21, -52, 28, -6, 0, 6], ink, 3)
-      path('#7892a0', [-28, -6, -20, -51, -32, -78, 0, -59, 0, 6])
-      path('#213450', [0, 6, 0, -59, 33, -77, 19, -49, 28, -6])
-      path(gold, [-28, -9, 0, -3, 28, -9, 22, 1, 0, 8, -22, 2])
-      crystal(0, -31, 10, c)
-      oval(0, -76, 32, 15, ink, gold, 4)
-    }
-    const dy = core ? -65 : -99
-    for (const s of [-1, 1]) {
-      at(0, dy + 30)
-      ctx.scale(s * (core ? 1.5 : 0.96), core ? 1.55 : 1)
-      path('#253452', [5, 8, 26, -14, 35, -45, 43, -18, 33, 4, 0, 15], ink, 2)
-      path(gold, [7, 4, 24, -15, 35, -46, 34, -13, 28, -3])
-      end()
-    }
-    glow(0, dy, core ? 98 : 60, c + '77')
-    crystal(0, dy + bob, core ? 35 : 19, c)
-    if (core) ring(0, dy + bob, 45, c, 2, [5, 8])
-    if (g.locked(u)) {
-      at(0, dy)
-      path('#192d43cc', [-13, -10, 0, -15, 13, -10, 10, 6, 0, 14, -10, 6], white, 2)
-      end()
+    ox,
+    oy,
+    camera,
+    visible = []
+  const scene = { shake: 0, draw, world, screen, targetAt, miniWorld, labels: [] }
+  function screen(p) {
+    const q = project(p.x, p.y)
+    return { x: ox + q.x * scale, y: oy + q.y * scale }
+  }
+  function world(x, y) {
+    return inverse((x - ox) / scale, (y - oy) / scale)
+  }
+  function miniWorld(x, y) {
+    const r = mini.getBoundingClientRect()
+    return {
+      x: ((x - r.left - mini.clientLeft) * w) / mini.clientWidth,
+      y: ((y - r.top - mini.clientTop) * h) / mini.clientHeight,
     }
   }
-  function soldier(u, c) {
-    const big = u.cannon
-    at(0, 0, 0, u.siege ? 1.55 : big ? 1.12 : 0.87)
-    oval(0, 5, 18, 11, '#0a1c3977')
-    ctx.rotate(u.face)
-    path('#27344b', [-20, -15, 4, -12, 18, 0, 4, 12, -20, 15, -9, 0], ink, 2)
-    for (const s of [-1, 1]) {
-      path(c, [-21, 17 * s, -4, 7 * s, 7, 10 * s, -5, 14 * s])
-      path(gold, [-10, 14 * s, 7, 6 * s, 13, 9 * s])
-    }
-    if (big) {
-      rect(2, -5, 21, 10, ink)
-      rect(15, -6, 5, 12, gold)
-    } else path('#deeced', [10, -5, 28 + u.swing * 38, 0, 10, 5], ink, 1)
-    oval(0, 0, 13, 12, u.team ? '#9f4856' : '#22788d', ink, 2)
-    path('#111d36', [-6, -9, 7, -9, 12, 0, 7, 9, -6, 9, 0, 0])
-    path(c, [0, -7, 7, -6, 8, 5, 0, 7, 4, 0])
-    if (u.siege) crystal(-4, 0, 7, gold)
-    end()
-  }
-  function beast(u) {
-    oval(0, 3, 55, 32, '#0d233e88')
-    for (const s of [-1, 1]) {
-      at(0, 0, Math.sin(g.time * 4) * 0.1)
-      ctx.scale(s, 1)
-      for (let j = 0; j < 3; j++)
-        path('#b56f50', [18, j * 12 - 21, 48, j * 13 - 20, 53, j * 14 - 7, 34, j * 12 - 8], ink, 3)
-      path('#ee824f', [23, -14, 48, -55, 69, -44, 74, -12, 59, -30, 43, -2], ink, 3)
-      path(gold, [46, -53, 61, -61, 69, -44, 56, -46])
-      end()
-    }
-    oval(0, -16, 40, 35, '#783d43', ink, 3)
-    path('#ee835b', [-36, -22, -23, -46, 0, -59, 27, -42, 36, -24, 0, -3], ink, 3)
-    crystal(0, -40, 14, '#ffdd6a')
-    path(ink, [-26, -10, 0, -4, 26, -10, 16, 6, -15, 6])
-    for (const x of [-13, 13]) oval(x, -4, 6, 4, '#ffef9b')
-  }
-  function champion(u, c) {
-    const k = u.kind,
-      hair = heroes[k].color,
-      step = u.moving ? Math.sin(u.walk) : 0
-    const dark = ['#146084', '#b03b42', '#956039', '#6644a1', '#168469', '#523359'][k]
-    const a = u.face,
-      side = Math.cos(a) < 0 ? -1 : 1
-    oval(0, 8, 29, 15, '#05142e77')
-    oval(0, 5, 29, 15, null, c, 2)
-
-    at(0, Math.abs(step) * -3, 0, k === 2 ? 1.14 : 1)
-    at(0, -6, a)
-    path(dark, [-6, -16, -40, -22 + step * 6, -27, 0, -40, 21 + step * 6, -6, 12], ink, 2)
-    path(hair, [-8, -11, -40, -22 + step * 6, -12, -12, -27, 0, -35, 16, -15, 8])
-    end()
-    for (const s of [-1, 1]) {
-      oval(9 * s + step * s * 4, 7, 7, 8, ink)
-      oval(9 * s + step * s * 4, 6, 5, 5, '#465172')
-    }
-    oval(0, -7, 16, 19, dark, ink, 3)
-    path(gold, [-15, -3, 0, 0, 15, -3, 13, 2, 0, 5, -13, 2])
-    for (const s of [-1, 1]) {
-      path(k === 2 ? '#8c919a' : dark, [s * 5, -22, s * 27, -27, s * 20, -6, s * 9, -9], ink, 2)
-      path(gold, [s * 6, -22, s * 27, -27, s * 20, -19])
-    }
-    crystal(0, -8, 6, hair)
-    at(0, -10, a + (u.swing > 0 ? (u.swing * 6 - 0.7) * side : 0))
-    const l = u.swing > 0 ? 7 : 0
-    ctx.translate(23 + l, 0)
-    if (k === 0 || k === 5) {
-      for (const s of k === 5 ? [1, -1] : [1]) {
-        at(0, s * 9, -s * 0.54, k === 5 ? 0.79 : 1)
-        path('#fafff9', [-5, -5, 19, -5, 35, -1, 20, 5, -5, 4], ink, 2)
-        path(hair, [0, -1, 32, -1, 21, 4, 0, 4])
-        rect(-3, -11, 4, 22, gold)
-        crystal(1, 0, 4, hair)
-        end()
-      }
-    } else if (k === 1) {
-      path(null, [-5, -30, 11, 0, -5, 30, -5, -30], white, 2)
-      path(gold, [-6, -33, 15, -9, 15, 9, -6, 33, 6, 2, 6, -2], ink, 1)
-      path(hair, [0, -3, 26, 0, 0, 3])
-    } else if (k === 2) {
-      path('#708396', [-12, -25, 5, -24, 16, 0, 5, 24, -12, 24, -2, 0], gold, 3)
-      crystal(4, 0, 9, hair)
-    } else {
-      path(null, [-13, 23, 10, -17], gold, 5)
-      glow(10, -17, 19, hair + 'aa')
-      if (k === 4)
-        for (let j = 0; j < 5; j++) {
-          at(10, -17, (j * tau) / 5)
-          oval(0, 7, 5, 8, white)
-          end()
-        }
-      else oval(10, -17, 12, 12, dark, gold, 3)
-      crystal(10, -17, 8, hair)
-    }
-    end()
-    at(side * 2, -31, step * 0.085)
-    ctx.scale(side, 1)
-    if (k === 4 || k === 0 || k === 5) oval(-20, -9, 11, k === 0 ? 20 : 12, dark, ink, 2)
-    oval(0, 0, 21, 20, dark, ink, 3)
-    path(k === 1 ? '#f1a679' : '#ffdeb4', [-12, -8, 16, -7, 19, 6, 11, 14, 3, 17, -12, 10], ink, 1.7)
-    for (const x of [-3, 13]) {
-      oval(x, 3, 3, 5, ink)
-      oval(x + 1, 2, 1.3, 1.7, '#fff')
-    }
-    if (k === 5 || k === 2) path(ink, [-13, 4, 3, 9, 20, 5, 17, 14, 4, 19, -11, 13])
-    const hairShape = [
-      [-21, 9, -21, -16, -8, -24, 7, -22, 23, -12, 22, 0, 9, -8, 2, -3, 3, -10, -14, 1, -10, -6],
-      [-20, 8, -26, -19, -12, -16, -10, -27, 15, -19, 25, -8, 14, -12, 17, -5, 6, -9, -9, -2, -9, -9],
-      [-19, 5, -27, -24, -11, -17, 2, -26, 15, -16, 24, -25, 19, -2, 1, -6, -12, -5],
-      [-21, 12, -21, -16, 0, -24, 17, -17, 24, 4, 13, -7, 6, -4, 4, -10, 1, -5, -12, -4, -14, 17],
-      [-22, 5, -21, -11, -12, -22, 5, -25, 21, -14, 24, -1, 11, -8, 2, -5, 4, -11, -13, -4],
-      [
-        -20, 7, -28, -16, -23, -14, -25, -24, -8, -17, -1, -26, 7, -20, 24, -24, 18, -15, 26, -11, 10, -5, 13, -11,
-        -12, -2,
-      ],
-    ][k]
-    path(grad(hair, dark, -21, 1), hairShape, ink, 1.7)
-    path('#ffffffa8', [-17, -13, -10, -20, 2, -21, -7, -18, -10, -14, -11, -17])
-    for (const s of [-1, 1]) {
-      if (k === 4) {
-        oval(s * 17, -13, 6, 6, white)
-        oval(s * 17, -13, 3, 3, gold)
-      } else path(gold, [s * 15, -9, s * 28, k === 3 ? -24 : -17, s * 21, 1, s * 15, -5], ink, 1)
-    }
-    if (k === 3 || k === 2) crystal(3, -13, 6, hair)
-    end()
-    end()
-    if (u.shield > 0) {
-      oval(0, -13, 39, 40, '#bdefff26', '#c3faff', 2)
-      ring(0, -13, 42, '#f9ffff', 1, [19, 24])
-    }
-    if (u.stun > 0) for (let j = 0; j < 3; j++) crystal(Math.cos(g.time * 9 + j * 2.1) * 16, -54, 3, gold)
-  }
-  function text(str, x, y, c, size) {
-    ctx.textAlign = 'center'
-    ctx.font = 'bold ' + size + 'px sans-serif'
-    ctx.lineWidth = 3.5
-    ctx.strokeStyle = '#091e30'
-    ctx.strokeText(str, x, y)
-    ctx.fillStyle = c
-    ctx.fillText(str, x, y)
-  }
-  function health(u, c, bars) {
-    if (!u.hp) return
-    const hero = u.type === 'hero',
-      m = u.type === 'minion'
-    if (m && u.hp >= u.max) return
-    let y = u.type === 'core' ? -141 : u.type === 'tower' ? -143 : hero ? -66 : m ? -26 : -80
-    const width = m ? 30 : hero ? 66 : 92,
-      height = m ? 4 : 7
-    if (hero) {
-      while (bars.some((b) => Math.abs(b.x - u.x) < width + 2 && Math.abs(b.y - u.y - y) < 24)) y -= 25
-      bars.push({ x: u.x, y: u.y + y })
-    }
-    at(u.x, u.y)
-    if (hero) text(u.name + ' ' + u.level, 0, y - 4, u === player ? '#ffe987' : '#fff', 13)
-    if (u === player) c = '#abff75'
-    rect(-width / 2 - 1, y - 1, width + 2, height + 2, ink)
-    rect(-width / 2, y, (width * u.hp) / u.max, height, c)
-    if (hero) {
-      for (let i = 1; i < 5; i++) rect(width * (i / 5 - 0.5), y, 1, height, '#06122c88')
-      if (u.shield > 0) rect(-width / 2, y + height, width * Math.min(1, u.shield / u.max), 3, '#ebffff')
-    }
-    end()
-  }
-  function effects(f) {
-    const t = f.t / f.life,
-      p = 1 - t,
-      r = f.r
-    at(f.x, f.y)
-    ctx.globalAlpha = Math.min(1, t * 2.6)
-    const c = f.color
-    if (f.kind === 'text') text(f.text, f.dx || 0, -74 - p * 52, c, 18 + p * 4)
-    if (f.kind === 'line') {
-      ctx.rotate(f.a)
-      const d = f.width * t
-      path(c + '88', [0, -d, r, -d * 0.4, r + d, 0, r, d * 0.4, 0, d])
-      path('#fff', [0, 0, r * 0.72, -d * 0.3, r, 0, r * 0.72, d * 0.3])
-    }
-    if (f.kind === 'ring' || f.kind === 'burst') {
-      const a = r * (1 - t * t)
-      glow(0, 0, a + 2, c + '29')
-      ring(0, 0, a, c, t * 6 + 1)
-      ring(0, 0, a * 0.93, '#ffffffe0', t * 1.8 + 1, [22, 9])
-    }
-    if (f.kind === 'zone') {
-      const phase = ((f.life - f.t) / f.wait) % 1
-      if (f.kindId === 1) {
-        for (let i = 0; i < 9; i++) {
-          const x = Math.cos(i * 2.4) * r * 0.73,
-            y = Math.sin(i * 2.4) * r * 0.61
-          const d = (phase + i * 0.36) % 1
-          at(x + 85 * (1 - d), y - 159 * (1 - d), 0.49)
-          path('#ff9350b0', [-7, 0, 0, -74, 7, 0])
-          path('#ffe9a5', [-4, 0, 0, -41, 4, 0])
-          crystal(0, 0, 6, '#ff7744')
-          end()
-        }
-      } else if (f.kindId === 0) {
-        for (let i = 0; i < 3; i++) {
-          at(0, 0, phase * 1.4 + (i * tau) / 3)
-          ctx.beginPath()
-          ctx.arc(0, 0, r * 0.92, -1.2, 0.38)
-          ctx.bezierCurveTo(r * 0.72, -r * 0.58, r * 0.18, -r * 0.12, r * 0.33, r * 0.03)
-          ctx.quadraticCurveTo(r * 0.2, -r * 0.25, Math.cos(-1.2) * r * 0.92, Math.sin(-1.2) * r * 0.92)
-          fill('#5beeddaa', '#baffff', 3)
-          end()
-        }
-      } else {
-        for (let i = 0; i < 10; i++) {
-          at(0, 0, g.time * 0.4 + (i * tau) / 10)
-          if (f.kindId === 4) {
-            oval(0, r * 0.53, r * 0.08, r * 0.39, '#adff781f', '#cdffa688', 2)
-            oval(0, r * 0.85, 4, 8, '#e6ffbf')
-          } else {
-            const x = Math.sin((2 * tau) / 5) * r * 0.8,
-              y = Math.cos((2 * tau) / 5) * r * 0.8
-            if (i % 2 === 0) path(null, [0, r * 0.8, x, y], '#ebd2ffb5', 3)
-            crystal(0, r * (0.8 - phase * 0.4), 8, '#f2c2ff')
-          }
-          end()
-        }
-      }
-      oval(0, 0, r, r, c + '1a', f.enemy ? pink : cyan, 3)
-      ctx.rotate(g.time)
-      ring(0, 0, r * 0.91, c, 4, [32, 12])
-      for (let i = 0; i < 8; i++) {
-        ctx.rotate(pi / 4)
-        crystal(0, r * 0.79, 7, c)
+  const tower = (u) => u.type === 'core' || u.type === 'tower'
+  const tall = (u) =>
+    u.type === 'hero' ? 88 : tower(u) ? (u.type === 'tower' ? 151 : 194) : u.type === 'minion' ? 38 : 63
+  // 点击躯干也可锁定。重叠时比较归一化距离，同分取前景。
+  function targetAt(x, y) {
+    let best = null,
+      score = 1e6
+    for (const { u } of visible) {
+      if (!u || !u.hp || u.team === 0) continue
+      const foot = screen(u),
+        radius = Math.max(15, (u.r + 7) * scale)
+      const d = Math.hypot(x - foot.x, clamp(foot.y - tall(u) * scale * 0.83, y, foot.y) - y) / radius
+      const rank =
+        d +
+        (u.type === 'hero' ? 0 : tower(u) ? 0.24 : 0.32) +
+        Math.abs(foot.y - tall(u) * scale * 0.4 - y) * 0.003
+      if (d <= 1 && rank <= score) {
+        best = u
+        score = rank
       }
     }
-    if (f.kind === 'spark' || f.kind === 'burst') {
-      ctx.rotate(f.a || 0)
-      for (let i = 0; i < 11; i++) {
-        ctx.rotate(2.4)
-        const d = r * p * (i % 2 ? 0.68 : 1)
-        path(i % 3 ? c : white, [d, -3, d + t * 22, 0, d, 3])
-      }
-    }
-    if (f.kind === 'slash') {
-      ctx.rotate(f.a + (p - 0.5) * 1.6)
-      ctx.beginPath()
-      ctx.arc(0, 0, r * 0.89, -1.22, 0.79)
-      ctx.arc(0, 0, r * 0.89 - 15, 0.79, -0.88, true)
-      ctx.fillStyle = c + 'b0'
-      ctx.fill()
-      ctx.beginPath()
-      ctx.arc(0, 0, r * 0.91, -1, 0.82)
-      fill(null, 'white', 3)
-    }
-    end()
+    return best
   }
-  function map() {
-    const main = ctx
-    ctx = mini.getContext('2d')
-    const mw = mini.width,
-      mh = mini.height
-    ctx.clearRect(0, 0, mw, mh)
-    const sx = mw / w,
-      sy = mh / h
-    at(0, 0)
-    ctx.lineCap = 'round'
-    ctx.lineJoin = 'round'
-    for (const lane of lanes)
-      path(
-        null,
-        lane.flatMap(([x, y]) => [x * sx, y * sy]),
-        brawl ? '#83536a' : '#365564',
-        brawl ? mh * 0.56 : mw * 0.045,
-      )
-    for (const u of [...g.units, ...g.supplies].sort(
-      (a, b) => (a.type === 'hero' ? 1 : 0) - (b.type === 'hero' ? 1 : 0),
-    )) {
-      if (u.hp === 0 || u.t > 0) continue
-      const x = u.x * sx,
-        y = u.y * sy
-      const c = u === player ? '#fff76e' : palette[u.team] || '#96ff8a'
-      const r = mw * (u.type === 'minion' ? 0.006 : u.type === 'core' ? 0.032 : u.type === 'hero' ? 0.021 : 0.015)
-      if (u.type === 'tower') rect(x - r, y - r, r * 2, r * 2, c)
-      else oval(x, y, r, r, c, u.type === 'minion' ? null : ink, 1.4)
-    }
-    ctx.strokeStyle = '#fff'
-    ctx.lineWidth = 2
-    ctx.strokeRect(
-      (camX - width / scale / 2) * sx,
-      (camY - height / scale / 2) * sy,
-      (width / scale) * sx,
-      (height / scale) * sy,
-    )
-    end()
-    ctx = main
-  }
-  function draw(walk, focus, aim) {
+  function cameraFrame() {
     const ratio = Math.min(2, window.devicePixelRatio || 1)
     if (width !== innerWidth || height !== innerHeight || canvas.width !== Math.round(width * ratio)) {
       width = innerWidth
@@ -625,101 +83,455 @@ function renderer(g, canvas, mini) {
       canvas.height = Math.round(height * ratio)
       mini.width = mini.clientWidth * 2
       mini.height = mini.clientHeight * 2
+      camera = null
+      ctx.lineJoin = ctx.lineCap = 'round'
     }
-    scale = Math.max(width / w, height / h, Math.min(width / 1100, height / 725), Math.min(width, height) / 660)
-    if (height > width) scale = Math.max(width / 764, height / 1540)
-    const halfW = width / (2 * scale),
-      halfH = height / (2 * scale)
-    camX += 0.2 * (clamp(halfW, player.x, w - halfW) - camX)
-    camY += 0.2 * (clamp(halfH, player.y, h - halfH) - camY)
-    camX = clamp(halfW, camX, w - halfW)
-    camY = halfH > h / 2 ? mid : clamp(halfH, camY, h - halfH)
-    scene.shake *= 0.82
+    scale =
+      height > width
+        ? Math.min(width / 654, height / 980)
+        : Math.max(width / 1700, Math.min(width / (brawl ? 1150 : 1070), height / 630))
+    const half = width / scale / 2
+    const aim = project(clamp(half - 92, player.x + 34, w - half + 92), player.y)
+    const hero = project(player.x, player.y)
+    aim.y = hero.y - 54
+    if (brawl) aim.y = hero.y * 0.58 + project(player.x, g.map.mid).y * 0.42 - 24
+    if (!camera) camera = aim
+    camera.x += (aim.x - camera.x) * 0.22
+    camera.y += (aim.y - camera.y) * 0.22
+    scene.shake *= 0.73
+    ox = width / 2 - camera.x * scale + Math.sin(g.time * 78) * scene.shake
+    oy = height / 2 - camera.y * scale + Math.sin(g.time * 57) * scene.shake
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-    ctx.fillStyle = ink
-    ctx.fillRect(0, 0, width, height)
-    ctx.translate(
-      width / 2 + Math.sin(g.time * 78) * scene.shake,
-      height / 2 + Math.sin(g.time * 57) * scene.shake,
+    rect(
+      0,
+      0,
+      width,
+      height,
+      brawl ? grad('#171939', '#60394f', 0, height) : grad('#125d76', '#0b5166', 0, height),
     )
-    ctx.scale(scale, scale)
-    ctx.translate(-camX, -camY)
-    if (halfH > h / 2) {
-      at(0, 0)
-      ctx.scale(1, -1)
-      ctx.drawImage(sea, 0, 0)
-      end()
-      at(0, 2 * h)
-      ctx.scale(1, -1)
-      ctx.drawImage(sea, 0, 0)
-      end()
-      rect(0, -h, w, h, grad('#06152aff', '#221335bc', -h * 0.28, 0))
-      rect(0, h, w, h, grad('#221335bc', '#06152aff', h, h * 1.28))
+  }
+  const onscreen = (p, pad) =>
+    Math.abs(p.x - camera.x) < width / scale / 2 + pad && Math.abs(p.y - camera.y) < height / scale / 2 + pad
+  const patch = document.createElement('canvas')
+  let region
+  function water() {
+    // 纵屏多出的视野向两端延伸海面。
+    const { sheet, left, top } = land
+    const x = camera.x - width / scale / 2 - 2,
+      y = camera.y - height / scale / 2 - 2
+    const sw = width / scale + 4,
+      sh = height / scale + 4
+    // 缩小当前帧引用的纹理范围，镜头接近缓存边缘再换区。
+    if (
+      !region ||
+      x < region.x ||
+      y < region.y ||
+      x + sw > region.x + patch.width ||
+      y + sh > region.y + patch.height
+    ) {
+      region = { x: Math.floor(x - 218), y: Math.floor(y - 152) }
+      patch.width = Math.ceil(sw + 438)
+      patch.height = Math.ceil(sh + 306)
+      patch.getContext('2d').drawImage(sheet, left - region.x, top - region.y)
     }
-    ctx.drawImage(sea, 0, 0)
-    ctx.lineCap = 'round'
-    ctx.lineJoin = 'round'
+    ctx.drawImage(patch, region.x, region.y)
+    for (const s of [-1, 1]) {
+      const edge = s === 1 ? top + sheet.height : top
+      const extra = height / scale / 2 + (camera.y - edge) * s
+      if (extra <= 0) continue
+      at(0, edge)
+      ctx.scale(1, s)
+      ctx.drawImage(sheet, 0, s === 1 ? sheet.height - 90 : 0, sheet.width, 90, left, 0, sheet.width, extra + 1)
+      rect(left, 0, sheet.width, extra + 1, grad('#0a143500', '#07142ee5', 0, extra))
+      end()
+    }
+    // 只在水域描绘远近不同的波峰。
+    for (const p of land.waves) {
+      if (!onscreen(p, 40)) continue
+      const t = p.phase + g.time * 1.54
+      const x = p.x + Math.cos(t) * 11,
+        y = p.y + Math.sin(t) * 3,
+        d = p.s * (0.51 + 0.46 * Math.sin(t))
+      path(brawl ? '#ffb9967b' : '#b8fff48c', [x - d, y, x, y - 2, x + d * 1.4, y - 2, x + 2, y + 0.6])
+    }
+    for (const p of land.falls) {
+      if (!onscreen(p, 80)) continue
+      at(p.x + 17, p.y - 6)
+      path(grad('#60efd6', '#1b9bbd', 0, 51), [-20, 0, 9, -4, 18, 48, 0, 58, -22, 52])
+      for (let j = 0; j < 9; j++) {
+        const y = (g.time * 93 + j * 17) % 40
+        rect(-17 + j * 3, y, 1 + (j % 3), 14, '#caffff91')
+        oval(-18 + j * 4, 52 + Math.sin(g.time * 7 + j) * 4, 8, 4, '#dbffffa1')
+      }
+      end()
+    }
+    for (let j = 0; j < 32; j++) {
+      const x = (width / scale) * (j / 32 - 0.5),
+        y = ((Math.sin(j * 28 + g.time * 0.21) * height) / scale) * 0.6
+      oval(camera.x + x + Math.sin(g.time + j) * 19, camera.y + y, 1.8, 1.5, '#ffebaa8c')
+    }
+  }
+  function decal(f) {
+    const t = f.t / f.life,
+      p = 1 - t,
+      r = f.r,
+      c = f.color
+    at(f.x, f.y)
+    ctx.globalAlpha = Math.min(1, t * 1.8)
+    if (f.kind === 'line') {
+      ctx.rotate(f.a)
+      const d = f.width * t
+      path(c + '77', [0, -d, r, -d * 0.3, r, 0, r, d * 0.3, 0, d])
+      path('#fffdf4cc', [0, 0, r * 0.72, -d * 0.19, r, 0, r * 0.72, d * 0.19])
+    } else if (f.kind === 'slash') {
+      ctx.rotate(f.a + (p - 0.5) * 1.6)
+      ctx.beginPath()
+      ctx.arc(0, 0, r * 0.89, -1.22, 0.79)
+      ctx.arc(0, 0, Math.max(0, r * 0.89 - 15), 0.79, -0.88, true)
+      fill(c + 'bd', white, 2)
+    } else if (f.kind === 'ring' || f.kind === 'burst') {
+      const a = r * (1 - t * t)
+      oval(0, 0, a, a, c + '12', c + 'bb', t * 5 + 1)
+      ring(0, 0, a * 0.94, '#ffffffe0', 1.5, [22, 12])
+      if (f.kind === 'burst')
+        for (let j = 0; j < 12; j++) {
+          ctx.rotate(pi / 6)
+          path(c, [a * 0.6, -4, a, 0, a * 0.6, 4])
+        }
+    }
+    end()
+  }
+  function warning(f) {
+    const r = f.r,
+      phase = 1 - f.t / f.delay,
+      c = palette[f.u.team]
+    at(f.q.x, f.q.y)
+    oval(0, 0, r, r, c + '21', c, 3)
+    ctx.rotate(-pi / 2)
+    ctx.beginPath()
+    ctx.arc(0, 0, r - 6, 0, tau * phase)
+    fill(null, f.u.team ? '#ffcca0' : '#d3ffff', 4)
+    ctx.rotate(g.time * 0.6)
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate(pi / 6)
+      const x = r * (0.57 + phase * 0.32)
+      if (f.u.team) path(c, [x + 13, -7, x - 3, 0, x + 13, 7, x + 8, 0])
+      else gem(x, 0, 4, cyan)
+      if (f.u.kind === 3 && i % 2 === 0) path(null, [x, 0, -x * 0.5, x * 0.86], f.c + '80', 1.8)
+      if (f.u.kind === 4) oval(x * 0.6, 0, x * 0.37, 13, null, f.c + '80', 2)
+      if (f.u.kind === 0) path(f.c + '55', [x, 0, x * 0.8, 27, x * 0.4, 0, x * 0.8, 7])
+    }
+    end()
+    if (f.u.kind === 1)
+      for (let i = 0; i < 7; i++) {
+        const x = f.q.x + Math.cos(i * 2.4) * r * 0.68,
+          y = f.q.y + Math.sin(i * 2.4) * r * 0.61
+        const d = 1 - phase
+        path('#ffb261a6', [
+          x + 84 * d - 7,
+          y - 220 * d,
+          x + 84 * d + 28,
+          y - 220 * d - 76,
+          x + 84 * d + 6,
+          y - 220 * d,
+        ])
+        crystal(x + 84 * d, y - 220 * d, 6, '#ffc766')
+      }
+  }
+  function preview(drag) {
+    const { end: q, rays, width: d, len, radius, range, self, back } = g.preview(player, drag.i, drag.aim)
+    const tint = drag.cancel ? pink : '#68ffef'
+    if (!self) ring(player.x, player.y, range, tint, 2, [10, 9])
+    for (const a of rays) {
+      at(player.x, player.y, a)
+      rect(0, -d, len, d * 2, tint + '34')
+      path(null, [0, -d, len, -d, len, d, 0, d, 0, -d], tint, 2)
+      path(white, [len - 14, -8, len, 0, len - 14, 8])
+      end()
+    }
+    if (radius) oval(q.x, q.y, radius, radius, tint + '26', tint, 3)
+    if (back || (!self && radius)) path(null, [player.x, player.y, q.x, q.y], white, 2)
+    if (back || radius || d === 57) ring(q.x, q.y, 12, white, 3)
+  }
+  function groundLayer(walk, focus, aim) {
+    at(0, 0)
+    ground(ctx)
     for (const u of g.buildings)
-      if (u.hp && u.team && dist(player, u) < 520) {
-        oval(u.x, u.y, u.range + player.r, u.range + player.r, '#ff344416', '#ff8c7788', 2)
-        ring(u.x, u.y, u.range + player.r - 6, '#ffce9daa', 2, [9, 20])
+      if (u.hp && u.team && dist(player, u) < 525) {
+        const r = u.range + player.r
+        const danger = dist(player, u) <= r
+        oval(u.x, u.y, r, r, danger ? '#fd364023' : '#ff485011', danger ? '#ff725e' : '#ff978da3', 2)
+        ring(u.x, u.y, r - 6, '#ffce9daa', 2, [9, 20])
       }
-    if (player.hp) ring(player.x, player.y, player.range, '#ddffff55', 1.5, [8, 7])
-    if (walk) ring(walk.x, walk.y, 11, white, 3)
-    if (focus) ring(focus.x, focus.y, focus.r + 10, pink, 3)
-    if (aim) {
-      const r = heroes[player.kind].skills[aim.i][2]
-      oval(player.x, player.y, r, r, '#68ffff20', cyan, 2)
-      if (aim.aim) {
-        path(null, [player.x, player.y, aim.aim.x, aim.aim.y], cyan, 6)
-        ring(aim.aim.x, aim.aim.y, 33, white, 2)
+    for (const s of g.supplies) {
+      oval(s.x, s.y, 43, 43, '#171630c7', '#cd9b7a', 4)
+      ring(s.x, s.y, 35, '#ffcf89', 1.4, [2, 7])
+      if (!s.t) glow(s.x, s.y, 67, '#6fff90a5')
+    }
+    for (const f of g.fx) if (f.kind !== 'text' && f.kind !== 'spark' && f.kind !== 'dash') decal(f)
+    for (const f of g.fields) warning(f)
+    if (player.hp) {
+      if (!aim) ring(player.x, player.y, player.range, '#d5fff36b', 1.5, [10, 9])
+      if (walk) ring(walk.x, walk.y, 14, white, 3)
+      if (focus) {
+        ring(focus.x, focus.y, focus.r + 13, pink, 4)
+        ring(focus.x, focus.y, focus.r + 17, white, 2, [19, 15])
       }
+    }
+    end()
+  }
+  function bodies() {
+    const units = g.units
+      .filter((u) => u.hp || tower(u))
+      .map((u) => ({ ...project(u.x, u.y), u }))
+      .filter((q) => onscreen(q, 220))
+    const heroes = units.filter((q) => q.u.type === 'hero')
+    visible = units.concat(land.props.filter((q) => onscreen(q, 160))).sort((a, b) => a.y - b.y)
+    for (const { x, y, u } of units) {
+      const r = u.r
+      oval(x + 9, y + 4, r * 1.3, r * 0.52, '#0b102a4a')
+      oval(x, y + 2, r, r * 0.44, '#050d2388')
+      if (!u.hp) continue
+      const d = tall(u) * 0.48
+      path('#08183138', [x - r, y, x + d - r * 0.7, y + d * 0.35, x + d + r * 0.65, y + d * 0.34, x + r, y])
+      if (u.type === 'hero') {
+        const own = u === player
+        oval(x, y, r + 7, (r + 7) * 0.53, null, own ? '#ffd967' : palette[u.team], own ? 3.6 : 2.4)
+        if (own) {
+          oval(x, y, r + 12, (r + 12) * 0.53, '#ffde722b', white, 1)
+          path('#ffe278', [x - 10, y + 22, x, y + 29, x + 10, y + 22, x, y + 39], ink, 1.7)
+        }
+      }
+    }
+    for (const f of g.fx) {
+      if (f.kind !== 'dash' || !f.u.hp) continue
+      const t = f.t / f.life
+      for (let i = 0; i < 3; i++) {
+        const p = project(f.x + ((f.dest.x - f.x) * i) / 3, f.y + ((f.dest.y - f.y) * i) / 3)
+        at(p.x, p.y)
+        ctx.globalAlpha = t * (0.12 + i * 0.08)
+        champion(f.u)
+        end()
+      }
+    }
+    for (const q of visible) {
+      const { u, x, y } = q
+      at(x, y)
+      if (!u || tower(u)) {
+        const overlap = heroes.some(
+          (p) =>
+            y >= p.y && y - p.y < (u ? tall(u) : 118 * q.size) && Math.abs(p.x - x) < (u ? 58 : 56 * q.size),
+        )
+        if (overlap) ctx.globalAlpha = 0.36
+        if (u) building(u)
+        else {
+          ctx.scale(q.size * q.side, q.size)
+          ctx.drawImage(sprite(q.type), -96, -160, 192, 192)
+          if (q.type === 'lantern')
+            glow(0, -100 + Math.sin(g.time * 8 + x) * 5, 46 + Math.sin(g.time * 5 + x) * 8, '#ff9c36a0')
+        }
+      } else {
+        if (
+          u !== player &&
+          heroes.some((p) => p.u === player && y > p.y && y - p.y < 73 && Math.abs(p.x - x) < 42)
+        )
+          ctx.globalAlpha = 0.55
+        if (u.type === 'hero') champion(u)
+        else if (u.type === 'minion') soldier(u)
+        else beast(u)
+      }
+      if (u?.hit > 0) glow(0, -tall(u) * 0.48, u.r * 1.45, '#fff9d587')
+      end()
     }
     for (const s of g.supplies) {
-      oval(s.x, s.y, 40, 28, '#071a35aa', '#cdb085', 3)
-      if (s.t > 0) text(Math.ceil(s.t), s.x, s.y + 7, white, 17)
+      const p = project(s.x, s.y)
+      if (s.t > 0) text(Math.ceil(s.t), p.x, p.y + 6, white, 17)
       else {
-        glow(s.x, s.y, 70, '#8dff95be')
-        rect(s.x - 6, s.y - 23, 12, 40, '#b9ffb3')
-        rect(s.x - 20, s.y - 9, 40, 12, '#b9ffb3')
+        const y = p.y - 13 + Math.sin(g.time * 4) * 4
+        rect(p.x - 5, y - 17, 10, 34, '#adffc1')
+        rect(p.x - 17, y - 5, 34, 10, '#adffc1')
       }
     }
-    for (const f of g.fx) if (f.kind === 'zone') effects(f)
-    const visible = g.units
-      .filter(
-        (u) =>
-          (u.hp || u.type === 'tower' || u.type === 'core') &&
-          Math.abs(u.x - camX) < halfW + 150 &&
-          Math.abs(u.y - camY) < halfH + 175,
-      )
-      .sort((a, b) => a.y - b.y)
-    for (const f of g.fx) if (f.kind === 'ring' || f.kind === 'burst') effects(f)
-    for (const u of visible) {
-      const c = palette[u.team]
-      at(u.x, u.y)
-      if (u.type === 'hero') champion(u, c)
-      else if (u.type === 'minion') soldier(u, c)
-      else if (u.type === 'beast') beast(u)
-      else building(u, c)
-      if (u.hit > 0) glow(0, -8, u.r * 1.6, '#fff9d599')
-      end()
-    }
     for (const s of g.shots) {
-      at(s.x, s.y, angle(s, s.target))
+      const p = project(s.x, s.y),
+        z = project(s.target.x, s.target.y)
+      const high = tower(s.src) ? 96 * Math.min(1, dist(s, s.target) / 300) : 0
+      const a = angle(p, z)
+      at(p.x, p.y - 27 - high, a)
       path(s.color, [-s.r * 5, 0, 0, -s.r, s.r, 0, 0, s.r])
       oval(0, 0, s.r * 0.7, s.r * 0.7, 'white')
       end()
     }
-    for (const f of g.fx) if (['spark', 'line', 'slash'].includes(f.kind)) effects(f)
-    const bars = []
-    for (const u of visible) health(u, palette[u.team], bars)
-    if (player.hp) {
-      at(player.x, player.y)
-      path('#ffe185', [-10, -97, 10, -97, 0, -85], ink, 2)
-      oval(0, 5, 35, 20, null, '#ffe585', 2)
+    for (const f of g.fx)
+      if (f.kind === 'spark') {
+        const p = project(f.x, f.y),
+          t = f.t / f.life
+        at(p.x, p.y - 29, f.a)
+        ctx.globalAlpha = t
+        for (let i = 0; i < 7; i++) {
+          ctx.rotate(2.4)
+          const d = f.r * (1 - t) * (i % 2 ? 0.65 : 1)
+          path(i % 2 ? f.color : white, [d, -2, d + t * 21, 0, d, 2])
+        }
+        end()
+      }
+  }
+  function text(str, x, y, c, size) {
+    ctx.textAlign = 'center'
+    ctx.font = 'bold ' + size + 'px sans-serif'
+    ctx.lineWidth = 3
+    ctx.strokeStyle = '#09172d'
+    ctx.strokeText(str, x, y)
+    ctx.fillStyle = c
+    ctx.fillText(str, x, y)
+  }
+  // 血条、数字与兵线共用屏幕矩形，优先保留玩家与英雄的信息。
+  function labels() {
+    const boxes = (scene.labels = []),
+      compact = scale < 0.88
+    const entries = visible.filter((q) => q.u?.hp).map(({ u }) => ({ u, ...screen(u) }))
+    const heroes = entries.filter((p) => p.u.type === 'hero')
+    const intersects = (a, b) =>
+      Math.abs(a.x - b.x) < (a.w + b.w) / 2 + 3 && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + 3
+    const avoid = heroes.map((p) => ({ x: p.x, y: p.y - 43 * scale, w: 39 * scale, h: 79 * scale }))
+    avoid.push({ x: width / 2, y: 32, w: compact ? 120 : 156, h: 96 })
+    function place(x, y, w, h, attempts) {
+      const rows = [0, -1, -2, 1, -3, 2, -4, 3, -5, 4]
+      for (let j = 0; j < attempts; j++) {
+        for (const i of [0, -1, 1, -2, 2]) {
+          if (j === 0 && attempts === 1 && i) break
+          const box = {
+            x: Math.round(clamp(w / 2 + 4, x + i * w * 0.59, width - w / 2 - 4)),
+            y: Math.round(clamp(h / 2 + 6, y + rows[j] * (h + 5), height - h / 2 - 6)),
+            w,
+            h,
+          }
+          if (boxes.some((b) => intersects(box, b)) || avoid.some((b) => intersects(box, b))) continue
+          boxes.push(box)
+          return box
+        }
+      }
+    }
+    for (const { x, y, u } of entries
+      .filter((p) => p.u.type !== 'minion')
+      .sort((a, b) => (a.u === player ? -1 : b.u === player ? 1 : a.u.id - b.u.id))) {
+      if (x < 0 || x > width || y < 0 || y > height + 70) continue
+      const hero = u.type === 'hero',
+        own = u === player
+      const w = hero ? (compact ? 65 : 76) : compact ? 66 : 94
+      const ideal = y - (hero && (u.kind === 2 || u.kind === 3) ? 101 : tall(u)) * scale - (hero ? 20 : 10)
+      const box = place(x, ideal, w + 4, hero ? (own ? 32 : 26) : 11, 10)
+      if (!box) continue
+      if (Math.abs(box.x - x) > 7 || Math.abs(box.y - ideal) > 10)
+        path(null, [box.x, box.y + 5, x, y - tall(u) * scale * 0.81], own ? gold : '#d0f4ff91', 1.25)
+      at(box.x, box.y)
+      const c = own ? '#b9ff77' : palette[u.team]
+      if (hero) {
+        if (own) {
+          path(gold, [-w / 2 - 3, 0, -w / 2 - 3, 10, -w / 2 + 5, 10, -w / 2 + 5, 0], ink, 1)
+          rect(-w / 2 - 1, 0, w + 2, 11, '#ffd461')
+        }
+        text(own ? '我 · ' + u.name : u.name, 7, -2, own ? '#ffdf78' : '#fff', compact ? 11 : 13)
+        rect(-w / 2, 0, w, 10, ink)
+        rect(-w / 2 + 1, 2, ((w - 2) * u.hp) / u.max, 6, c)
+        for (let j = 1; j < 5; j++) rect(w * (j / 5 - 0.5), 2, 1, 6, '#06122c99')
+        if (u.shield > 0) rect(-w / 2, 8, w * Math.min(1, u.shield / u.max), 3, white)
+        oval(-w / 2 + 7, -6, 7, 7, ink, own ? gold : c, 1)
+        text(u.level, -w / 2 + 7, -2, white, 10)
+      } else {
+        rect(-w / 2, -4, w, 10, ink)
+        rect(1 - w / 2, -2, ((w - 2) * u.hp) / u.max, 6, c)
+      }
       end()
     }
-    for (const f of g.fx) if (f.kind === 'text') effects(f)
+    for (const f of g.fx) {
+      if (f.kind !== 'text') continue
+      const p = screen(f)
+      if (p.x < 0 || p.x > width || p.y < 0 || p.y > height) continue
+      const size = compact ? 14 : 18
+      ctx.font = 'bold ' + size + 'px sans-serif'
+      const box = place(
+        p.x + (f.dx || 0),
+        p.y - 57 * scale - 65 * (1 - f.t / f.life),
+        Math.ceil(ctx.measureText(f.text).width) + 6,
+        size + 4,
+        6,
+      )
+      if (!box) continue
+      ctx.globalAlpha = Math.min(1, f.t * 4)
+      text(f.text, box.x, box.y + size * 0.33, f.color, size)
+      ctx.globalAlpha = 1
+    }
+    for (const { x, y, u } of entries) {
+      if (u.type !== 'minion' || u.hp >= u.max || x < 0 || x > width || y < 0 || y > height) continue
+      const box = place(x, y - 50 * scale, 25, 4, 1)
+      if (!box) continue
+      rect(box.x - 12, box.y - 2, 25, 5, ink)
+      rect(box.x - 11, box.y - 1, (23 * u.hp) / u.max, 3, palette[u.team])
+    }
+  }
+  function map() {
+    const { ctx, at, end, path, rect, oval } = brushes(mini.getContext('2d'))
+    const mw = mini.width,
+      mh = mini.height,
+      sx = mw / w,
+      sy = mh / h
+    ctx.clearRect(0, 0, mw, mh)
+    at(0, 0)
+    for (const lane of lanes)
+      path(
+        null,
+        lane.flatMap(([x, y]) => [x * sx, y * sy]),
+        brawl ? '#684458' : '#295362',
+        brawl ? mh * 0.59 : mw * 0.049,
+      )
+    const corners = [
+      [0, 0],
+      [width, 0],
+      [width, height],
+      [0, height],
+    ].flatMap(([x, y]) => {
+      const p = world(x, y)
+      return [p.x * sx, p.y * sy]
+    })
+    path('#d3faef19', corners, '#edffffcb', 2)
+    for (const u of [...g.units, ...g.supplies, player]) {
+      if (u.hp === 0 || u.t > 0) continue
+      const x = u.x * sx,
+        y = u.y * sy,
+        c = u === player ? '#ffe262' : palette[u.team] || '#97ffa4'
+      const r =
+        mw *
+        (u.type === 'minion'
+          ? 0.005
+          : u.type === 'core'
+            ? 0.03
+            : u === player
+              ? 0.024
+              : u.type === 'hero'
+                ? 0.02
+                : 0.015)
+      if (u.type === 'tower') rect(x - r, y - r, r * 2, r * 2, c)
+      else oval(x, y, r, r, c, u.type === 'minion' ? null : ink, 1.4)
+      if (u === scene.objective) oval(x, y, r + 6, r + 6, null, gold, 3)
+      if (u === player) oval(x, y, r + 4, r + 4, null, c, 2)
+    }
+    end()
+  }
+  function draw(walk, focus, aim) {
+    cameraFrame()
+    at(ox, oy, 0, scale)
+    water()
+    groundLayer(walk, focus || player.lock, aim)
+    bodies()
+    if (player.hp && aim) {
+      at(0, 0)
+      ground(ctx)
+      preview(aim)
+      end()
+    }
+    end()
+    labels()
     map()
   }
   return scene

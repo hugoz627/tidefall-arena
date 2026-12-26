@@ -133,6 +133,12 @@ async function exercise(browser, touch) {
   assert.equal(await page.evaluate(() => game.player.gear[0]), 0)
   await button('继续战斗')
   await advance(24)
+  // 敌方可能刚完成击杀，等到自然复活并解除眩晕后再测试终极技。
+  await page.evaluate(() => {
+    const p = game.player
+    const until = game.time + 28
+    while (game.time < until && game.winner === null && (!p.hp || p.stun > 0 || p.level < 3)) game.step(input())
+  })
   await page.keyboard.press('r')
   await page.waitForFunction(() => game.player.cd[2] > 0)
   await click('#pause')
@@ -144,21 +150,55 @@ async function exercise(browser, touch) {
     await shot('portrait')
     await page.setViewportSize({ width: 1280, height: 720 })
   }
-  await advance(3)
+  assert.ok(await page.locator('#guide').isVisible())
+  // 只在截图阶段按逻辑帧推进，使两组对照图的计时器和视口与首版一致。
+  const advanceTo = (tick) =>
+    page.evaluate((tick) => {
+      cancelAnimationFrame(frame)
+      while (game.tick < tick) game.step(input())
+      for (let i = 0; i < 24; i++) scene.draw(walkTo, focus)
+      hud()
+    }, tick)
+  await advanceTo(96)
   if (!touch) await shot('islands')
+  await click('#skip')
+  assert.ok(await page.locator('#guide').isHidden())
+  const combat = touch ? 7 * 30 : 10 * 30
   await page.keyboard.down('d')
   await page.keyboard.down('Space')
-  await advance(touch ? 4 : 7)
+  await advanceTo(combat + 6)
   await page.keyboard.up('d')
-  await page.waitForTimeout(210)
+  await advanceTo(combat + 11)
   await page.keyboard.press('e')
-  await page.waitForTimeout(115)
+  await advanceTo(combat + 16)
   await shot(touch ? 'bridge' : 'mid')
+  await page.evaluate(() => resume())
+  if (!touch) {
+    await page.mouse.move(1060, 365)
+    await page.keyboard.down('q')
+    await page.waitForFunction(() => aimDrag?.aim)
+    await shot('aim')
+    await page.keyboard.up('q')
+  }
   await page.keyboard.up('Space')
   // 从新局逐步模拟至胜负，不设置血量或胜者。由浏览器循环触发真实结算面板。
   await click('#pause')
-  await button('重新开局')
-  await advance(420)
+  await page.evaluate(() => {
+    document.querySelector('#modal .row button:nth-child(2)').click()
+    // 常规席静止，乱斗席从第一个逻辑步开始向前移动、普攻，近身遇敌释放回澜。
+    const p = game.player
+    while (game.winner === null && game.time < 420) {
+      if (!game.brawl) {
+        game.step()
+        continue
+      }
+      const target = game.near(p, p.range, true)
+      const command = { attack: true }
+      if (!target) command.move = game.cores[1]
+      if (target?.type === 'hero' && p.cd[1] === 0) command.skill = 1
+      game.step(command)
+    }
+  })
   await page.waitForSelector('#modal table')
   assert.equal(await page.locator('#modal tbody tr').count(), 10)
   const result = await page.evaluate(() => ({
@@ -168,6 +208,7 @@ async function exercise(browser, touch) {
     time: game.time,
     score: game.score,
     core: game.cores.map((v) => v.hp),
+    dealt: game.player.dealt,
   }))
   console.log(JSON.stringify(result))
   assert.equal(result.winner, touch ? 0 : 1)

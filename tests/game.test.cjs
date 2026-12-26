@@ -27,6 +27,8 @@ test('普攻距离、间隔、投射物、方向移动和眩晕', () => {
       p = g.player,
       v = g.actors[5]
     const hp = v.hp
+    p.x = 1560
+    v.stun = 1
     assert.equal(g.attack(p, v), false)
     v.x = p.x + 79
     v.y = p.y
@@ -34,6 +36,8 @@ test('普攻距离、间隔、投射物、方向移动和眩晕', () => {
     assert.equal(g.attack(p, v), false)
     if (k === 1) {
       assert.equal(hp, v.hp)
+      assert.equal(g.shots.length, 0)
+      seconds(g, 0.1)
       assert.equal(g.shots.length, 1)
     }
     seconds(g, 0.2)
@@ -91,7 +95,7 @@ test('技能效果区分治疗、突进、禁锢、护盾和延迟伤害', () =>
   a.y = boss.y
   q.cast(a, 2, boss)
   assert.equal(boss.hp, boss.max)
-  seconds(q, 0.6)
+  seconds(q, 1.9)
   assert.ok(boss.hp < boss.max)
 })
 test('外塔保护内塔，打穿任意一路解锁潮井，胜负后冻结对局', () => {
@@ -176,11 +180,78 @@ for (const b of [false, true])
       const g = create(b, 0, seed)
       while (g.winner === null && g.time < 420) g.step()
       console.log(
-        JSON.stringify({ brawl: b, seed, time: +g.time.toFixed(2), winner: g.winner, score: g.score, ...g.stats }),
+        JSON.stringify({
+          brawl: b,
+          seed,
+          time: +g.time.toFixed(2),
+          winner: g.winner,
+          score: g.score,
+          ...g.stats,
+        }),
       )
       assert.notEqual(g.winner, null)
       assert.equal(g.cores[1 - g.winner].hp, 0)
-      for (const event of ['guard', 'flee', 'support', 'cast', b ? 'pack' : 'beast']) assert.ok(g.stats[event] > 0)
+      for (const event of ['guard', 'flee', 'support', 'cast', b ? 'pack' : 'beast'])
+        assert.ok(g.stats[event] > 0)
       assert.ok(g.actors.every((a) => Number.isFinite(a.x + a.y + a.hp)))
     })
   }
+
+test('近战前摇中主动走开可取消，收招前不会提前结算', () => {
+  const g = create(),
+    p = g.player,
+    v = g.actors[5]
+  p.x = 1560
+  Object.assign(v, { x: p.x + 86, y: p.y, stun: 1 })
+  g.attack(p, v)
+  assert.equal(v.hp, v.max)
+  const x = p.x
+  g.step({ move: { x: 100, y: p.y } })
+  assert.ok(p.x < x)
+  seconds(g, 0.22)
+  assert.equal(v.hp, v.max)
+  assert.ok(g.attack(p, v))
+  seconds(g, 0.2)
+  assert.ok(v.hp < v.max)
+})
+
+test('长堤边缘冲锋只命中实际路径，预览给出边界处的落点', () => {
+  const g = create(true),
+    p = g.player,
+    v = g.actors[5]
+  Object.assign(p, { x: 1100, y: 194 })
+  Object.assign(v, { x: 1210, y: 154 })
+  const target = { x: 1260, y: 34 }
+  const plan = g.preview(p, 0, target)
+  assert.equal(plan.end.y, 154)
+  assert.equal(plan.end.x, 1140)
+  g.cast(p, 0, target)
+  assert.ok(T.dist(p, plan.end) < 0.01)
+  assert.equal(v.hp, v.max)
+})
+
+test('离开红色预警区能避开首轮伤害', () => {
+  const g = create(false),
+    p = g.player,
+    v = g.actors[5]
+  Object.assign(p, { x: 1650, y: 1020 })
+  Object.assign(v, { x: 1390, y: 1020, kind: 0, level: 3, bot: false })
+  g.cast(v, 2, { x: 1550, y: 1020 })
+  assert.equal(g.fields[0].q.x, 1550)
+  for (let i = 0; i < 56; i++) g.step({ move: { x: 1790, y: 1020 } })
+  assert.equal(g.fields.length, 0)
+  assert.equal(p.hp, p.max)
+})
+
+test('最低基础移速的英雄从巨浪中心起步，留出反应时间后仍能走出首击', () => {
+  const g = create(false, 2),
+    p = g.player,
+    v = g.actors[5]
+  Object.assign(p, { x: 1650, y: 1020 })
+  Object.assign(v, { x: 1390, y: 1020, kind: 0, level: 3, bot: false })
+  g.cast(v, 2, p)
+  seconds(g, 0.2)
+  for (let i = 0; i < 55; i++) g.step({ move: { x: 1650, y: 1300 } })
+  assert.equal(g.fields.length, 0)
+  assert.equal(p.hp, p.max)
+})

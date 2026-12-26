@@ -202,6 +202,8 @@ const Tide = (() => {
       stats: { support: 0, guard: 0, flee: 0, cast: 0, beast: 0, pack: 0 },
       step,
       cast,
+      preview,
+      fields: [],
       attack,
       buy,
       locked,
@@ -236,6 +238,12 @@ const Tide = (() => {
         combat: 0,
         walk: 0,
         swing: 0,
+        wind: 0,
+        pending: null,
+        casting: 0,
+        leap: 0,
+        aimFace: 0,
+        recoil: 0,
         shieldTime: 0,
         ...attr,
       }
@@ -311,7 +319,9 @@ const Tide = (() => {
     }
     function locked(u) {
       if (u.type === 'tower')
-        return !u.rank && buildings.some((t) => t.team === u.team && t.lane === u.lane && t.rank === 1 && t.hp > 0)
+        return (
+          !u.rank && buildings.some((t) => t.team === u.team && t.lane === u.lane && t.rank === 1 && t.hp > 0)
+        )
       return (
         u.type === 'core' &&
         lanes.every((_, l) => buildings.some((t) => t.team === u.team && t.lane === l && t.hp > 0))
@@ -372,6 +382,7 @@ const Tide = (() => {
       u.combat = 4
       src.combat = 4
       u.hit = 0.15
+      u.recoil = angle(src, u)
       const shield = Math.min(value, u.shield)
       u.shield -= shield
       value -= shield
@@ -390,6 +401,8 @@ const Tide = (() => {
         emit('hit', { hurt: u === game.player })
       }
       if (u.hp > 0) return
+      u.pending = u.lock = null
+      u.wind = u.swing = u.casting = 0
       fx('burst', u, u.r * 2.3, color(u), 0.6)
       if (u.type === 'hero') {
         const credits = [...u.last.keys()].filter((k) => game.time - u.last.get(k) < 7)
@@ -474,6 +487,15 @@ const Tide = (() => {
         return false
       u.atk = u.rate
       u.face = angle(u, target)
+      u.aimFace = u.face
+      if (u.type === 'hero') {
+        u.pending = target
+        u.wind = u.range > 135 ? 0.1 : 0.133
+      } else release(u, target)
+      return true
+    }
+    function release(u, target) {
+      u.face = u.aimFace = angle(u, target)
       u.swing = 0.24
       const c = u.type === 'hero' ? heroes[u.kind].color : color(u)
       if (u.range <= 135) {
@@ -482,7 +504,7 @@ const Tide = (() => {
       } else {
         game.shots.push({
           x: u.x,
-          y: u.y - 10,
+          y: u.y,
           src: u,
           target,
           speed: structure(u) ? 550 : 710,
@@ -513,26 +535,80 @@ const Tide = (() => {
         const x = v.x - u.x,
           y = v.y - u.y,
           proj = x * dx + y * dy
-        if (proj >= -v.r && proj <= len + v.r && Math.abs(y * dx - x * dy) < width + v.r) {
+        // 单位脚底圆与预览矩形相交，四角按最近点判断。
+        if (Math.hypot(proj - clamp(0, proj, len), Math.max(0, Math.abs(y * dx - x * dy) - width)) <= v.r) {
           damage(u, v, m * u.power)
           v.stun = Math.max(v.stun, stun)
           v.slow = Math.max(v.slow, slow)
         }
       }
     }
-    const fields = []
+    const fields = game.fields
+    // 碰到边界时沿原射线截短，避免落点偏向桥边。
+    function preview(u, i, aim) {
+      const k = u.kind,
+        range = heroes[k].skills[i][2]
+      const target = aim || near(u, range + 60, true, (v) => !structure(v)) || offset(u, u.face, range)
+      const a = angle(u, target)
+      function clip(d) {
+        const margin = brawl ? 154 : 95
+        const dx = Math.cos(a) * d,
+          dy = Math.sin(a) * d
+        const t = Math.min(
+          1,
+          dx ? ((dx < 0 ? 65 : w - 65) - u.x) / dx : 1,
+          dy ? ((dy < 0 ? margin : h - margin) - u.y) / dy : 1,
+        )
+        return { x: u.x + t * dx, y: u.y + t * dy }
+      }
+      const charge = i === 0 && (k === 0 || k === 2)
+      const back = i === 1 && k === 1
+      const self = (i === 1 && [0, 2, 4].includes(k)) || (i === 2 && [2, 4].includes(k))
+      const radius = [
+        [0, 150, 188],
+        [0, 0, 173],
+        [0, 185, 228],
+        [113, 128, 182],
+        [0, 240, 255],
+        [100, 0, 135],
+      ][k][i]
+      const width =
+        [
+          [57, 0],
+          [9, 27],
+          [57, 0],
+          [0, 0],
+          [30, 0],
+          [0, 16],
+        ][k][i] || 0
+      const end = self
+        ? { x: u.x, y: u.y }
+        : clip(charge ? range : back ? -128 : Math.min(range, dist(u, target)))
+      const len = charge ? dist(u, end) : range
+      const rays = width
+        ? (k === 1 && i === 0 ? [-0.41, -0.205, 0, 0.205, 0.41] : k === 5 ? [-0.11, 0.11] : [0]).map(
+            (d) => a + d,
+          )
+        : []
+      return { a, end, len, width, radius, rays, range, self, back }
+    }
     function cast(u, i, aim) {
-      if (game.winner !== null || u.hp <= 0 || u.stun > 0 || u.cd[i] > 0 || (i === 2 && u.level < 3)) return false
+      if (game.winner !== null || u.hp <= 0 || u.stun > 0 || u.cd[i] > 0 || (i === 2 && u.level < 3))
+        return false
       const k = u.kind,
         def = heroes[k],
-        [, cd, r] = def.skills[i],
+        [, cd] = def.skills[i],
         c = def.color
-      const target = aim || near(u, r + 60, true, (v) => !structure(v)) || offset(u, u.face, r)
-      const a = angle(u, target),
-        p = offset(u, a, Math.min(r, dist(u, target)))
+      const { a, end: p, len, width, radius, rays } = preview(u, i, aim)
+      const shoot = (m, stun, slow) => {
+        for (const ray of rays) line(u, ray, len, width, m, c, stun, slow)
+      }
       u.cd[i] = cd * u.cdr
-      u.face = a
-      u.swing = 0.3
+      if (u.pending) u.atk = u.wind = 0
+      u.pending = null
+      u.face = u.aimFace = a
+      u.casting = 0.36
+      u.swing = 0
       stats.cast++
       if (!u.bot) emit('cast', { i })
       function guard(v, power) {
@@ -540,7 +616,9 @@ const Tide = (() => {
         v.shieldTime = 3.2
       }
       function dash(q) {
+        if (k === 5) u.leap = 0.3
         fx('line', u, dist(u, q), c, 0.26, { a: angle(u, q), width: 22 })
+        fx('dash', u, 0, c, 0.21, { u, dest: q })
         move(u, q, 500)
       }
       function pulse(q, r, m, s = 0, slow = 0) {
@@ -548,63 +626,76 @@ const Tide = (() => {
         area(u, q, r, m, s, slow)
       }
       function zone(q, r, m, count, wait, stun = 0, health = 0) {
-        fx('zone', q, r, c, wait * count + 0.18, { enemy: u.team === 1, kindId: k, wait })
-        fields.push({ u, q: { x: q.x, y: q.y }, r, m, count, t: wait, wait, stun, c, health })
+        // 首击给无减速的礁魁预留从圆心走出整个碰撞体的时间，后续沿用技能频率。
+        const delay = 0.28 + (r + 29) / heroes[2].speed
+        fields.push({
+          u,
+          q: { x: q.x, y: q.y },
+          r,
+          m,
+          count,
+          t: delay,
+          delay,
+          wait,
+          stun,
+          c,
+          health,
+        })
       }
       if (i === 0) {
         if (k === 0 || k === 2) {
-          line(u, a, r, 57, k === 0 ? 1.7 : 1.25, c, k === 2 ? 0.9 : 0)
-          dash(offset(u, a, r))
+          shoot(k === 0 ? 1.7 : 1.25, k === 2 ? 0.9 : 0)
+          dash(p)
           fx('slash', u, 96, c, 0.34, { a })
         }
-        if (k === 1) for (let j = -2; j <= 2; j++) line(u, a + j * 0.205, r, 9, 0.73, c)
-        if (k === 3) pulse(p, 113, 1.98, 0, 1.5)
-        if (k === 4) line(u, a, r, 30, 1.7, c, 0.85)
+        if (k === 1) shoot(0.73)
+        if (k === 3) pulse(p, radius, 1.98, 0, 1.5)
+        if (k === 4) shoot(1.7, 0.85)
         if (k === 5) {
           dash(p)
-          pulse(u, 100, 1.6)
+          pulse(u, radius, 1.6)
         }
       } else if (i === 1) {
         if (k === 0) {
           guard(u, u.power * 1.9)
-          pulse(u, r, 1.5)
+          pulse(u, radius, 1.5)
         }
         if (k === 1) {
-          line(u, a, r, 27, 1.7, c, 0, 2)
-          dash(offset(u, a, -128))
+          shoot(1.7, 0, 2)
+          dash(p)
           u.face = a
         }
         if (k === 2 || k === 4) {
-          fx('ring', u, r, c, 0.6)
+          fx('ring', u, radius, c, 0.6)
           for (const v of actors)
-            if (v.hp > 0 && v.team === u.team && dist(u, v) <= r) {
+            if (v.hp > 0 && v.team === u.team && dist(u, v) <= radius) {
               if (k === 2) guard(v, u.power * 2.25)
               else heal(v, u.power * 2.75)
             }
         }
         if (k === 3) {
           dash(p)
-          pulse(u, 128, 1.3)
+          pulse(u, radius, 1.3)
         }
         if (k === 5) {
-          for (const d of [-0.11, 0.11]) line(u, a + d, r, 16, 0.89, c)
+          shoot(0.89)
           guard(u, u.power * 1.2)
           u.boost = 2
         }
       } else {
         fx('text', u, 0, c, 0.9, { text: def.skills[i][0] })
-        if (k === 0) zone(p, 188, 3.7, 1, 0.46, 1.2)
-        if (k === 1) zone(p, 173, 1.1, 4, 0.45)
+        if (k === 0) zone(p, radius, 3.7, 1, 0.46, 1.2)
+        if (k === 1) zone(p, radius, 1.1, 4, 0.45)
         if (k === 2) {
-          fx('ring', u, r, c, 0.7)
-          area(u, u, r, 2.3, 1.35, 0, true)
+          fx('ring', u, radius, c, 0.7)
+          area(u, u, radius, 2.3, 1.35, 0, true)
         }
-        if (k === 3) zone(p, 182, 1.65, 3, 0.54, 0.21)
-        if (k === 4) zone(u, r, 0.61, 5, 0.63, 0, 1.06)
+        if (k === 3) zone(p, radius, 1.65, 3, 0.54, 0.21)
+        if (k === 4) zone(u, radius, 0.61, 5, 0.63, 0, 1.06)
         if (k === 5) {
           dash(p)
-          fx('ring', u, 135, c, 0.5)
-          area(u, u, 135, 3, 0, 0, false, true)
+          fx('ring', u, radius, c, 0.5)
+          area(u, u, radius, 3, 0, 0, false, true)
         }
       }
       return true
@@ -694,7 +785,10 @@ const Tide = (() => {
       }
       const g = u.goal,
         k = u.kind
-      if (k === 4 && actors.some((v) => v.team === u.team && v.hp > 0 && v.hp < v.max * 0.69 && dist(u, v) < 235))
+      if (
+        k === 4 &&
+        actors.some((v) => v.team === u.team && v.hp > 0 && v.hp < v.max * 0.69 && dist(u, v) < 235)
+      )
         cast(u, 1)
       if (u.order === 'flee' || u.order === 'supply') {
         if (u.order === 'flee' && (k === 0 || k === 2 || k === 5)) cast(u, 1)
@@ -764,7 +858,7 @@ const Tide = (() => {
           for (const a of actors) if (a.team === f.u.team && dist(a, f.q) < f.r) heal(a, f.u.power * f.health)
         fx('burst', f.q, f.r, f.c, 0.48)
         fx('ring', f.q, f.r, f.c, 0.5)
-        f.t = f.wait
+        f.delay = f.t = f.wait
         f.count--
       }
       for (let i = fields.length - 1; i >= 0; i--) if (!fields[i].count) fields.splice(i, 1)
@@ -808,9 +902,40 @@ const Tide = (() => {
           continue
         }
         u.moving = false
-        for (const key of ['stun', 'slow', 'boost', 'hit', 'atk', 'swing', 'shieldTime', 'combat'])
+        for (const key of [
+          'stun',
+          'slow',
+          'boost',
+          'hit',
+          'atk',
+          'leap',
+          'casting',
+          'swing',
+          'shieldTime',
+          'combat',
+        ])
           if (u[key] > 0) u[key] -= dt
         if (u.shieldTime <= 0) u.shield = 0
+        // 移动指令打断追击的前摇。持续按住普攻时允许边走边打。
+        if (u.pending) {
+          const v = u.pending
+          if (
+            u.stun > 0 ||
+            !v.hp ||
+            (!u.bot &&
+              ((input.move && !input.attack) ||
+                input.skill !== undefined ||
+                input.cancel ||
+                (input.focus && input.focus !== v)))
+          ) {
+            u.pending = null
+            u.atk = u.wind = 0
+          } else if ((u.wind -= dt) <= 0.0001) {
+            u.pending = null
+            if (dist(u, v) <= u.range + v.r) release(u, v)
+            else u.atk = 0
+          }
+        }
         if (u.stun > 0) continue
         if (structure(u)) {
           if (u.atk <= 0)
@@ -825,17 +950,28 @@ const Tide = (() => {
         if (u.type === 'hero') {
           if (dist(u, cores[u.team]) < 230 || u.combat <= 0)
             u.hp = Math.min(u.max, u.hp + u.max * dt * (dist(u, cores[u.team]) < 230 ? 0.15 : 0.028))
-          if (u.bot) bot(u, speed)
-          else {
-            if (input.move) move(u, input.move, speed)
+          if (u.bot) {
+            if (!u.pending) bot(u, speed)
+          } else {
             if (input.skill !== undefined) cast(u, input.skill, input.aim)
+            if (input.move) move(u, input.move, speed)
             if (input.attack || input.focus) {
-              const v = input.focus && input.focus.hp > 0 ? input.focus : near(u, u.range + 145, true)
-              if (v) {
+              const inReach = near(u, u.range, true)
+              const sticky =
+                u.lock?.hp &&
+                dist(u, u.lock) <= u.range + u.lock.r &&
+                (u.lock.type === 'hero' || inReach?.type !== 'hero')
+              const v = input.focus?.hp
+                ? input.focus
+                : sticky
+                  ? u.lock
+                  : inReach || near(u, u.range + 145, true)
+              u.lock = v
+              if (v && u.casting <= 0.23) {
                 if (!input.move && dist(u, v) > u.range + v.r) move(u, v, speed)
                 attack(u, v)
               }
-            }
+            } else u.lock = null
           }
         } else if (u.type === 'minion') {
           const v =
@@ -861,17 +997,18 @@ const Tide = (() => {
         if (!u.hp || structure(u)) continue
         for (let j = 0; j < i; j++) {
           const v = units[j]
-          if (!v.hp || structure(v) || Math.abs(v.x - u.x) > 74) continue
+          if (!v.hp || structure(v) || Math.abs(v.x - u.x) > 94) continue
           const d = dist(u, v),
-            overlap = (u.r + v.r) * 0.94 - d
+            overlap = (u.r + v.r) * (u.type === 'hero' && v.type === 'hero' ? 1.48 : 1.07) - d
           if (overlap <= 0) continue
           const a = d ? angle(v, u) : i,
-            dx = Math.cos(a) * overlap * 0.26,
-            dy = Math.sin(a) * overlap * 0.26
-          u.x += dx
-          u.y += dy
-          v.x -= dx
-          v.y -= dy
+            dx = Math.cos(a) * overlap * 0.74,
+            dy = Math.sin(a) * overlap * 0.74,
+            weight = u.type === v.type ? 0.5 : u.type === 'minion' ? 0.86 : v.type === 'minion' ? 0.14 : 0.5
+          u.x += dx * weight
+          u.y += dy * weight
+          v.x -= dx * (1 - weight)
+          v.y -= dy * (1 - weight)
           bounds(v)
         }
         bounds(u)

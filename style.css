@@ -98,7 +98,7 @@ header {
 }
 .logo {
   gap: 12px;
-  font: 900 clamp(23px, 2.22vw, 38px)/1.15 var(--serif);
+  font: 900 clamp(23px, 2.22vw, 38px) / 1.15 var(--serif);
   letter-spacing: 0.09em;
   text-shadow: 0 2px 12px #022139;
 }
@@ -188,7 +188,8 @@ h2:after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, #051426c9 12%, transparent 88%), linear-gradient(transparent 44%, #061123dd);
+  background:
+    linear-gradient(105deg, #051426c9 12%, transparent 88%), linear-gradient(transparent 44%, #061123dd);
   z-index: -1;
 }
 .mode svg {
@@ -216,7 +217,7 @@ h2:after {
 }
 .mode b {
   display: block;
-  font: 900 clamp(23px, 1.85vw, 32px)/1.8 var(--serif);
+  font: 900 clamp(23px, 1.85vw, 32px) / 1.8 var(--serif);
   letter-spacing: 0.07em;
 }
 .mode span {
@@ -319,7 +320,7 @@ h2:after {
   height: 4px;
 }
 h1 {
-  font: 900 clamp(44px, 7vh, 88px)/1.2 var(--serif);
+  font: 900 clamp(44px, 7vh, 88px) / 1.2 var(--serif);
   margin: 0;
   letter-spacing: 0.24em;
   padding-left: 0.24em;
@@ -1200,4 +1201,198 @@ th:first-child {
   footer {
     margin-top: 3vh;
   }
+}
+
+/* 选角时直接展示局内造型与打法 */
+#tactics {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(90deg, #0b354cba, #091c36a1);
+  padding-right: 14px;
+}
+#miniature {
+  width: 36%;
+}
+#approach {
+  color: var(--gold);
+  font-size: clamp(13px, 1.04vw, 17px);
+}
+#tip {
+  font-size: 13px;
+  color: #c3d9e9;
+  line-height: 1.6;
+  margin: 6px 0;
+}
+@media (max-width: 900px), (max-height: 615px) {
+  #tactics {
+    display: none;
+  }
+}
+
+/* 局内操作与当前目标 */
+#map {
+  pointer-events: auto;
+  cursor: crosshair;
+  border: 2px solid #558692;
+}
+#clock {
+  border-color: #eecb8566;
+  border-radius: 4px 4px 18px 18px;
+  background: linear-gradient(100deg, #0d4552ec, #061426f5 40%, #161632f5 60%, #62263fea);
+  font-variant-numeric: tabular-nums;
+}
+#objective,
+#guide,
+#cancelAim {
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  background: #071a31eb;
+  border: 1px solid #e2c48e77;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 13px;
+  color: var(--gold);
+  font-weight: 600;
+}
+#objective {
+  top: calc(var(--edge) + 48px);
+  padding: 5px 13px;
+  white-space: nowrap;
+}
+#objective:before {
+  content: '◆';
+  margin-right: 7px;
+  font-size: 10px;
+}
+#objective.danger,
+#cancelAim.active {
+  color: #ffdfc7;
+  background: #78273cf0;
+}
+#guide {
+  bottom: calc(var(--edge) + 14px);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  padding: 10px 12px 10px 18px;
+  background: linear-gradient(100deg, #0b3547f5, #0a1831e8);
+  box-shadow: 0 6px 16px #020e2877;
+}
+#hint {
+  display: block;
+  color: #ecfaff;
+  font-weight: 500;
+  margin-top: 3px;
+}
+#skip {
+  font-size: 12px;
+  color: var(--aqua);
+  border-radius: 4px;
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+#cancelAim {
+  top: 23%;
+  color: #ffada2;
+  border: 1px solid #fd8067;
+  pointer-events: none;
+}
+#notice {
+  top: 14%;
+}
+#respawn {
+  top: 22%;
+}
+#attack.cold:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(#041423bf var(--cool), transparent 0);
+}
+#attack.cold svg {
+  opacity: 0.72;
+}
+#actions #skill1 {
+  background: radial-gradient(#246ba3, #152347 74%);
+  border-color: #74baff;
+  color: #b4d9ff;
+}
+#hud #attack {
+  border-color: #ffe5a2;
+  color: #fff4dc;
+  background: radial-gradient(#b86d3b, #4d2333 78%);
+}
+#attack:active,
+#actions button:active {
+  box-shadow: 0 0 23px #ffdb92;
+  border-color: #fff;
+}
+@media (max-width: 1210px), (pointer: coarse) {
+  #guide {
+    bottom: calc(1.35 * var(--s) + 58px);
+    font-size: 12px;
+    gap: 9px;
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 900px), (pointer: coarse) {
+  #objective {
+    top: calc(var(--edge) + 37px);
+    font-size: 11px;
+    padding: 3px 8px;
+  }
+}
+@media (max-width: 560px) {
+  #objective {
+    left: 54%;
+  }
+  #guide {
+    bottom: 21%;
+    width: min(88%, 342px);
+    justify-content: space-between;
+  }
+  #notice {
+    top: 22%;
+  }
+  #respawn {
+    top: 29%;
+  }
+  #cancelAim {
+    top: 30%;
+  }
+}
+@media (max-height: 470px) and (orientation: landscape) {
+  #guide {
+    bottom: 9px;
+    font-size: 10px;
+    max-width: 42%;
+    left: 44%;
+  }
+  #hint {
+    margin-top: 1px;
+  }
+  #notice {
+    top: 21%;
+  }
+  #respawn {
+    top: 32%;
+  }
+  #cancelAim {
+    top: 30%;
+  }
+  #feed div:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+#hud {
+  background: radial-gradient(ellipse farthest-corner, transparent 44%, #08142b2b 78%, #05132970);
+}
+#tip {
+  text-wrap: balance;
 }
