@@ -5,10 +5,12 @@ struct Clip {
     int count;
     bool loop;
 };
-const vector<Clip> clips = {{"idle", 16, true},  {"walk", 20, true},  {"run", 20, true},   {"cut", 12, false},
-                            {"dash", 11, false}, {"spin", 11, false}, {"wave", 11, false}, {"hurt", 5, false}, {"strideCut", 12, false}};
+const vector<Clip> clips = {{"idle", 16, true},  {"walk", 20, true},  {"run", 20, true},
+                            {"cut", 12, false},  {"dash", 11, false}, {"spin", 11, false},
+                            {"wave", 11, false}, {"hurt", 5, false},  {"strideCut", 12, false}};
 constexpr int directions = 16;
-constexpr float density = 1.12f, pitch = .323f;
+constexpr float pitch = .323f;
+const float density = Model{}.kind ? .82f : 1.12f;
 string pack(int direction, const Clip &clip, string directory) {
     struct Cell {
         Frame frame;
@@ -37,7 +39,8 @@ string pack(int direction, const Clip &clip, string directory) {
         m.tris.erase(m.tris.begin(), m.tris.begin() + m.split);
         V hip = camera.vec(m.pivot), foot = Basis{}.yaw(angle).vec(m.planted);
         auto fixed = [](float v) { return to_string(int(roundf(v * 100))); };
-        anchors.push_back(fixed(hip.x) + "," + fixed(-hip.y) + "," + fixed(foot.x) + "," + fixed(.61f * foot.z));
+        anchors.push_back(fixed(hip.x) + "," + fixed(-hip.y) + "," + fixed(foot.x) + "," +
+                          fixed(.61f * foot.z));
         cells.push_back({render(m, angle, density, 2, pitch)});
         if (clip.name != "strideCut")
             cells.push_back({render(lower, angle, density, 2, pitch)});
@@ -81,11 +84,12 @@ string pack(int direction, const Clip &clip, string directory) {
         x += f.w + 2;
         row = max(row, f.h + 2);
     }
-    out.save(directory + "/" + clip.name + "-" + to_string(direction) + ".webp", 89);
+    out.save(directory + "/" + clip.name + "-" + to_string(direction) + ".webp", m.kind ? 86 : 89);
     string json = "[";
     int index = 0;
     for (auto &anchor : anchors) {
-        if (index) json += ",";
+        if (index)
+            json += ",";
         json += "[";
         for (int j = 0; j < (clip.name == "strideCut" ? 1 : 2); j++) {
             auto &c = cells[index++];
@@ -120,7 +124,8 @@ int main(int argc, char **argv) {
                 }
             }
             cout << clip << " clearance cm " << minimum << " phase " << when << endl;
-            if (minimum < 0) return 2;
+            if (minimum < 0)
+                return 2;
         }
         return 0;
     }
@@ -135,7 +140,8 @@ int main(int argc, char **argv) {
                 for (int i = next++; i < directions; i = next++) {
                     sheets[i] = "{";
                     for (auto &clip : clips)
-                        sheets[i] += clip.name + ":" + pack(i, clip, dir) + ",";
+                        if (!Model{}.kind || clip.name != "strideCut")
+                            sheets[i] += clip.name + ":" + pack(i, clip, dir) + ",";
                     sheets[i] += "}";
                     cerr << "Rendered direction " << i << endl;
                 }
@@ -143,8 +149,11 @@ int main(int argc, char **argv) {
         for (auto &worker : pool)
             worker.join();
         ofstream js(dir + "/frames.js");
-        js << "// 离线烘焙生成。上下层各为左、上、宽、高、原点横纵坐标，再记髋和支撑点投影（百分之一厘米）与轮廓。\n"
-           << "const lanlingAtlas = { density: " << density << ", frames: [\n";
+        js << "// "
+              "离线烘焙生成。上下层各为左、上、宽、高、原点横纵坐标，再记髋和支撑点投影（百分之一厘米）与轮廓"
+              "。\n"
+           << (Model{}.kind ? "tideAtlases[" + to_string(Model{}.kind) + "]" : "const lanlingAtlas")
+           << " = { density: " << density << ", frames: [\n";
         for (auto &data : sheets)
             js << data << ",\n";
         js << "] }\n";
@@ -156,5 +165,8 @@ int main(int argc, char **argv) {
     m.pose(argv[2], atof(argv[3]));
     Frame f = render(m, atof(argv[4]) * pi / 180, atof(argv[5]), 2, argc > 6 ? atof(argv[6]) : pitch);
     f.save(argv[1], 100);
-    cout << m.tris.size() << " triangles " << f.w << "x" << f.h << " pivot " << f.ox << " " << f.oy << endl;
+    auto camera = Basis{}.lean(argc > 6 ? atof(argv[6]) : pitch).yaw(atof(argv[4]) * pi / 180);
+    V face = camera.vec(m.focus) * atof(argv[5]);
+    cout << m.tris.size() << " triangles " << f.w << "x" << f.h << " pivot " << f.ox << " " << f.oy << " "
+         << f.ox + int(face.x) << " " << f.oy - int(face.y) << endl;
 }

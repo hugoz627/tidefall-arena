@@ -7,12 +7,16 @@
 #include <string>
 using namespace std;
 constexpr float pi = M_PI, tau = M_PI * 2;
-float sat(float v) { return clamp(v, 0.f, 1.f); }
+float sat(float v) {
+    return clamp(v, 0.f, 1.f);
+}
 float smooth(float v) {
     v = sat(v);
     return v * v * (3 - 2 * v);
 }
-float ease(float a, float b, float v) { return smooth((v - a) / (b - a)); }
+float ease(float a, float b, float v) {
+    return smooth((v - a) / (b - a));
+}
 struct V {
     float x = 0, y = 0, z = 0;
     V operator+(V v) const { return {x + v.x, y + v.y, z + v.z}; }
@@ -21,13 +25,25 @@ struct V {
     V operator*(float k) const { return {x * k, y * k, z * k}; }
     V operator*(V v) const { return {x * v.x, y * v.y, z * v.z}; }
 };
-V operator*(float k, V v) { return v * k; }
+V operator*(float k, V v) {
+    return v * k;
+}
 constexpr V X{1}, Y{0, 1}, Z{0, 0, 1};
-float dot(V a, V b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-V cross(V a, V b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
-float norm(V a) { return sqrtf(dot(a, a)); }
-V unit(V v) { return v * (1.f / max(.000001f, norm(v))); }
-template <class T> T mix(T a, T b, float t) { return a + (b - a) * t; }
+float dot(V a, V b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+V cross(V a, V b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+float norm(V a) {
+    return sqrtf(dot(a, a));
+}
+V unit(V v) {
+    return v * (1.f / max(.000001f, norm(v)));
+}
+template <class T> T mix(T a, T b, float t) {
+    return a + (b - a) * t;
+}
 template <class T> T spline(const vector<T> &p, float u) {
     int n = int(p.size()) - 1;
     float x = sat(u) * n;
@@ -36,7 +52,9 @@ template <class T> T spline(const vector<T> &p, float u) {
     T a = p[max(0, i - 1)], b = p[i], c = p[i + 1], d = p[min(n, i + 2)];
     return mix(b, c, t * t * (3 - 2 * t)) + ((c - a) * (1 - t) + (b - d) * t) * (.5f * t * (1 - t));
 }
-V rgb(int c) { return V{float(c >> 16), float(c >> 8 & 255), float(c & 255)} * (1 / 255.f); }
+V rgb(int c) {
+    return V{float(c >> 16), float(c >> 8 & 255), float(c & 255)} * (1 / 255.f);
+}
 struct Basis {
     V o = {}, x = X, y = Y, z = Z;
     V vec(V a) const { return a.x * x + a.y * y + a.z * z; }
@@ -85,10 +103,24 @@ using Field = function<V(float, float)>;
 using Paint = function<Mat(float, float)>;
 // 所有曲面直接计算连续法向，双面裁布，近景不画轮廓线。
 struct Model {
+    // 各职业共享骨段反解，衣料、肌肤、头饰和武器由各自的造型函数提供。
+    int kind = 0;
+    Mat plate = ::plate, black = ::black, navy = ::navy, blue = ::blue, sea = ::sea, white = ::white,
+        jade = ::jade, flesh = ::flesh, tress = ::tress, aqua = ::aqua;
+    float drawString = 0, pulse = 0;
+    Model();
+    void crown(Basis b, float motion, float wave);
+    void tunic(Basis b);
+    void mantle(Basis b, float wave, float motion, float spin);
+    void pauldron(Basis b, float s);
+    void weapon(Basis b, V hand, V other, V dir, V offDir);
+    void role(string action, float t, V &root, V &hand, V &other, V &dir, V &offDir, V &lead, V &trail,
+              float &waist, float &twist, float &lean, float &bank, float &turn, float &look, float &flow,
+              float &wave);
     vector<Triangle> tris;
     // 按髋关节对齐上、下层。记录腿、衣摆与握剑点，用于烘焙和几何复核。
     size_t legsEnd = 0, split = 0, clothEnd = 0;
-    V pivot, planted;
+    V pivot, planted, focus;
     Basis grip;
     void sheet(int w, int h, Field pos, Paint paint, bool wrap = false) {
         int stride = w + 1;
@@ -171,7 +203,8 @@ struct Model {
         tube([&](float t) { return spline(p, t); }, r, m, count);
     }
     void strand(vector<V> p, vector<float> r, Mat m, V ref = X, float d = .6, int count = 16) {
-        sweep([&](float t) { return spline(p, t); }, [&](float t) { return spline(r, t); }, m, d, ref, count, 10);
+        sweep([&](float t) { return spline(p, t); }, [&](float t) { return spline(r, t); }, m, d, ref, count,
+              10);
     }
     void hoop(Basis b, float w, float d, float r, Mat m) {
         tube([&](float t) { return b(sinf(t * tau) * w, 0, cosf(t * tau) * d); }, r, m, 30);

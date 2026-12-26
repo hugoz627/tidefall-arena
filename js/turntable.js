@@ -68,7 +68,12 @@ function show() {
     ctx.drawImage(stills[direction], -px, -py)
     output.textContent = '高清定帧　' + direction * 22.5 + '°'
   } else {
-    Lanling.draw(ctx, { clip, frame, direction }, scale)
+    if (!Lanling.draw(ctx, { clip, frame, direction }, scale)) {
+      const request = [clip, frame, direction].join()
+      Lanling.prepare(0, direction, clip === 'strideCut' ? [clip, 'run'] : [clip]).then(() => {
+        if (request === [clip, frame, direction].join() && !detail && paused && !Lanling.stats.failed) show()
+      })
+    }
     output.textContent = names[clip] + '　' + direction * 22.5 + '°　' + (frame + 1) + ' / ' + length()
   }
   for (const button of controls.children)

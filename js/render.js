@@ -141,7 +141,17 @@ function renderer(g, canvas, mini) {
       if (extra <= 0) continue
       at(0, edge)
       ctx.scale(1, s)
-      ctx.drawImage(sheet, 0, s === 1 ? sheet.height - 90 : 0, sheet.width, 90, left, 0, sheet.width, extra + 1)
+      ctx.drawImage(
+        sheet,
+        0,
+        s === 1 ? sheet.height - 90 : 0,
+        sheet.width,
+        90,
+        left,
+        0,
+        sheet.width,
+        extra + 1,
+      )
       rect(left, 0, sheet.width, extra + 1, grad('#0a143500', '#07142ee5', 0, extra))
       end()
     }
@@ -239,7 +249,8 @@ function renderer(g, canvas, mini) {
       }
   }
   function preview(drag) {
-    const { end: q, rays, width: d, len, radius, range, self, back } = g.preview(player, drag.i, drag.aim)
+    const { a, end: q, rays, width: d, len, radius, range, self, back } = g.preview(player, drag.i, drag.aim)
+    Lanling.preview(player.kind, drag.i, a)
     const tint = drag.cancel ? pink : '#68ffef'
     if (!self) ring(player.x, player.y, range, tint, 2, [10, 9])
     for (const a of rays) {
@@ -286,7 +297,7 @@ function renderer(g, canvas, mini) {
     if (target?.hp) {
       const p = project(target.x, target.y)
       const r = target.type === 'hero' ? 23 : target.r + 5
-      at(p.x, p.y - tall(target) * .54)
+      at(p.x, p.y - tall(target) * 0.54)
       for (let i = 0; i < 4; i++) {
         ctx.rotate(pi / 2)
         const points = [r - 10, -r, r, -r, r, -r + 10]
@@ -296,13 +307,17 @@ function renderer(g, canvas, mini) {
       }
       end()
     }
-    const active = player.wind > 0 || player.swing > 0 || player.casting > 0
+    const active = player.pending || player.swing > 0 || player.casting > 0
     const a = (active ? player.aimFace : player.face) + TideView.yaw
     const p = project(player.x, player.y)
     const r = active ? 53 : 41
-    at(p.x + r * Math.cos(a), p.y + r * Math.sin(a) * TideView.pitch, Math.atan2(Math.sin(a) * TideView.pitch, Math.cos(a)))
-    path(active ? '#fffbe3' : '#ffd559', [-6,-8, 10,0, -6,8, -2,0], ink, 2)
-    if (active) path(null, [-13,-7,-8,0,-13,7], gold, 3)
+    at(
+      p.x + r * Math.cos(a),
+      p.y + r * Math.sin(a) * TideView.pitch,
+      Math.atan2(Math.sin(a) * TideView.pitch, Math.cos(a)),
+    )
+    path(active ? '#fffbe3' : '#ffd559', [-6, -8, 10, 0, -6, 8, -2, 0], ink, 2)
+    if (active) path(null, [-13, -7, -8, 0, -13, 7], gold, 3)
     end()
   }
   function bodies(target) {
@@ -313,8 +328,7 @@ function renderer(g, canvas, mini) {
     const heroes = units.filter((q) => q.u.type === 'hero')
     visible = units.concat(land.props.filter((q) => onscreen(q, 160))).sort((a, b) => a.y - b.y)
     // 压低地表与兵潮的局部对比度，玩家和锁定对象留到最上层。
-    for (const { x, y, u } of heroes)
-      glow(x, y - 41, 78, u === player ? '#080f27d9' : '#080f2766')
+    for (const { x, y, u } of heroes) glow(x, y - 41, 78, u === player ? '#080f27d9' : '#080f2766')
     for (const { x, y, u } of units) {
       const r = u.r
       oval(x + 9, y + 4, r * 1.3, r * 0.52, '#0b102a4a')
@@ -342,7 +356,7 @@ function renderer(g, canvas, mini) {
         end()
       }
     }
-    const order = (q) => q.u === player ? 3 : q.u?.type === 'hero' ? (q.u === target ? 2 : 1) : 0
+    const order = (q) => (q.u === player ? 3 : q.u?.type === 'hero' ? (q.u === target ? 2 : 1) : 0)
     for (const q of visible.slice().sort((a, b) => order(a) - order(b))) {
       const { u, x, y } = q
       at(x, y)
@@ -360,7 +374,7 @@ function renderer(g, canvas, mini) {
             glow(0, -100 + Math.sin(g.time * 8 + x) * 5, 46 + Math.sin(g.time * 5 + x) * 8, '#ff9c36a0')
         }
       } else {
-        if (u.type === 'minion' && heroes.some(p => Math.abs(p.x - x) < 88 && Math.abs(y - p.y) < 90))
+        if (u.type === 'minion' && heroes.some((p) => Math.abs(p.x - x) < 88 && Math.abs(y - p.y) < 90))
           ctx.globalAlpha = 0.55
         if (u.type === 'hero') champion(u, u === player ? '#ffe578' : u.team ? '#ff5a67' : '#59f6ee')
         else if (u.type === 'minion') soldier(u)
@@ -455,9 +469,9 @@ function renderer(g, canvas, mini) {
       at(box.x, box.y)
       const c = own ? '#b9ff77' : palette[u.team]
       if (small) {
-        rect(-w/2, -4, w, 9, ink)
-        rect(1-w/2, -2, ((w-2)*u.hp)/u.max, 5, c)
-        if (u.shield > 0) rect(1-w/2, 2, (w-2)*Math.min(1, u.shield/u.max), 2, white)
+        rect(-w / 2, -4, w, 9, ink)
+        rect(1 - w / 2, -2, ((w - 2) * u.hp) / u.max, 5, c)
+        if (u.shield > 0) rect(1 - w / 2, 2, (w - 2) * Math.min(1, u.shield / u.max), 2, white)
       } else if (hero) {
         if (own) {
           path(gold, [-w / 2 - 3, 0, -w / 2 - 3, 10, -w / 2 + 5, 10, -w / 2 + 5, 0], ink, 1)
@@ -480,11 +494,11 @@ function renderer(g, canvas, mini) {
     let budget = crowded ? (compact ? 3 : 5) : 9
     for (let i = g.fx.length - 1; i >= 0 && budget; i--) {
       const f = g.fx[i]
-      if (f.kind !== 'text' || (crowded && f.t < .2)) continue
+      if (f.kind !== 'text' || (crowded && f.t < 0.2)) continue
       const p = screen(f)
       if (p.x < 0 || p.x > width || p.y < 0 || p.y > height) continue
       if (crowded && /^\d+$/.test(f.text)) {
-        if (clusters.some(q => q.color === f.color && dist(q, f) < 34)) continue
+        if (clusters.some((q) => q.color === f.color && dist(q, f) < 34)) continue
         clusters.push(f)
       }
       const size = compact ? 14 : 18
@@ -503,7 +517,8 @@ function renderer(g, canvas, mini) {
       ctx.globalAlpha = 1
     }
     for (const { x, y, u } of entries) {
-      if (crowded || u.type !== 'minion' || u.hp >= u.max || x < 0 || x > width || y < 0 || y > height) continue
+      if (crowded || u.type !== 'minion' || u.hp >= u.max || x < 0 || x > width || y < 0 || y > height)
+        continue
       const box = place(x, y - 50 * scale, 25, 4, 1)
       if (!box) continue
       rect(box.x - 12, box.y - 2, 25, 5, ink)

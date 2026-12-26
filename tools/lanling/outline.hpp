@@ -6,12 +6,17 @@ string outline(const Frame &f) {
     auto opaque = [&](int x, int y) { return f.bytes[4 * (x + y * f.w) + 3] > 100; };
     for (int y = 1; y < f.h - 1; y++)
         for (int x = 1; x < f.w - 1; x++) {
-            if (!opaque(x, y)) continue;
+            if (!opaque(x, y))
+                continue;
             int p = y * stride + x;
-            if (!opaque(x, y - 1)) edges[p] |= 1;
-            if (!opaque(x + 1, y)) edges[p + 1] |= 2;
-            if (!opaque(x, y + 1)) edges[p + 1 + stride] |= 4;
-            if (!opaque(x - 1, y)) edges[p + stride] |= 8;
+            if (!opaque(x, y - 1))
+                edges[p] |= 1;
+            if (!opaque(x + 1, y))
+                edges[p + 1] |= 2;
+            if (!opaque(x, y + 1))
+                edges[p + 1 + stride] |= 4;
+            if (!opaque(x - 1, y))
+                edges[p + stride] |= 8;
         }
     string path;
     for (int start = 0; start < int(edges.size()); start++) {
@@ -20,12 +25,14 @@ string outline(const Frame &f) {
             int p = start;
             do {
                 line.push_back({float(p % stride), float(p / stride), 0});
-                if (!edges[p]) throw runtime_error("Open outline");
+                if (!edges[p])
+                    throw runtime_error("Open outline");
                 int d = __builtin_ctz(edges[p]);
                 edges[p] ^= 1 << d;
                 p += delta[d];
             } while (p != start);
-            if (line.size() < 36) continue;
+            if (line.size() < 36)
+                continue;
             // 沿最大偏差递归分段，误差限制为约一个纹理像素。
             line.push_back(line.front());
             auto point = [&](V v) { return to_string(int(v.x)) + " " + to_string(int(v.y)); };
@@ -41,7 +48,8 @@ string outline(const Frame &f) {
                         split = i;
                     }
                 }
-                if (split < 0) path += " " + point(line[b]);
+                if (split < 0)
+                    path += " " + point(line[b]);
                 else {
                     simplify(a, split);
                     simplify(split, b);

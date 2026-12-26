@@ -175,7 +175,7 @@ function unitPainter(g, b) {
     if (u.stun > 0) for (let j = 0; j < 3; j++) gem(Math.cos(g.time * 9 + j * 2.1) * 16, -93, 4, gold)
   }
   function champion(u, rim) {
-    if (u.kind === 0 && Lanling && Lanling.draw(ctx, Lanling.pose(u, g.time), 0.5, rim)) {
+    if (Lanling.paint(ctx, u, g.time, rim)) {
       status(u)
       return
     }
@@ -189,7 +189,7 @@ function unitPainter(g, b) {
       dark = suits[k],
       silk = cloth[k],
       team = palette[u.team]
-    const a = (u.wind > 0 || u.swing > 0 || u.casting > 0 ? u.aimFace : u.face) + TideView.yaw
+    const a = (u.pending || u.swing > 0 || u.casting > 0 ? u.aimFace : u.face) + TideView.yaw
     const side = Math.cos(a) < 0 ? -1 : 1,
       v = Math.sin(a),
       back = v < -0.64

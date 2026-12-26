@@ -17,11 +17,32 @@ async function run(browser, brawl) {
     },
     brawl ? 167 : 42,
   )
+  // 本机 RSS 只取当前自动化浏览器渲染进程的瞬时样本，和应用缓存分开记录。
+  const cdp = await browser.newBrowserCDPSession()
+  async function rendererMiB() {
+    if (process.platform !== 'darwin') return null
+    const { processInfo } = await cdp.send('SystemInfo.getProcessInfo')
+    const pids = processInfo.filter((p) => p.type === 'renderer').map((p) => p.id)
+    if (!pids.length) return null
+    const output = require('node:child_process').execFileSync('/bin/ps', ['-o', 'rss=', '-p', pids.join(',')])
+    return Math.round(
+      String(output)
+        .trim()
+        .split(/\s+/)
+        .reduce((sum, n) => sum + Number(n), 0) / 1024,
+    )
+  }
+  const start = Date.now()
   await page.goto(url)
-  if (process.env.LANLING) await page.evaluate(() => Lanling.ready)
+  await page.evaluate(() => Lanling.ready)
+  const lobby = Date.now() - start
+  const lobbyMiB = await rendererMiB()
+  const launch = Date.now()
   if (brawl) await page.click('#brawl')
   await page.click('#play')
   await page.click('#skip')
+  await page.waitForFunction(() => Lanling.stats.drawn > 0)
+  const battle = Date.now() - launch
   await page.evaluate(() => {
     const raw = loop
     let last
@@ -69,6 +90,7 @@ async function run(browser, brawl) {
       brawl: game.brawl,
       dpr: devicePixelRatio,
       frames: samples.length,
+      sprites: Lanling.stats,
       peakHeroes: percentile(2, 1),
       damage: Math.round(game.player.dealt),
       loopMs: [percentile(0, 0.5), percentile(0, 0.95)],
@@ -76,7 +98,11 @@ async function run(browser, brawl) {
       fps: +((samples.length * 1000) / samples.reduce((sum, v) => sum + v[1], 0)).toFixed(1),
     }
   })
-  console.log(browser.version(), viewport, stats)
+  const combatMiB = await rendererMiB()
+  await cdp.detach()
+  console.log(browser.version(), viewport, { lobby, battle, lobbyMiB, combatMiB }, stats)
+  assert.equal(stats.sprites.failed, 0)
+  assert.ok(stats.sprites.peak <= stats.sprites.limit)
   assert.ok(stats.frames > 30 && stats.peakHeroes > 1)
   assert.deepEqual(errors, [])
   await context.close()

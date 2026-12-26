@@ -7,7 +7,9 @@ const url = pathToFileURL(resolve(__dirname, '../index.html')).href + (process.e
 const failures = []
 const shots =
   process.env.SHOTS ||
-  (process.env.LANLING ? resolve(__dirname, '../test-results/lanling') : resolve(__dirname, '../docs/screens'))
+  (process.env.LANLING
+    ? resolve(__dirname, '../test-results/lanling')
+    : resolve(__dirname, '../docs/screens'))
 async function exercise(browser, touch) {
   const viewport = touch ? { width: 844, height: 390 } : { width: 1440, height: 900 }
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, offline: true })
@@ -141,7 +143,8 @@ async function exercise(browser, touch) {
   await page.evaluate(() => {
     const p = game.player
     const until = game.time + 28
-    while (game.time < until && game.winner === null && (!p.hp || p.stun > 0 || p.level < 3)) game.step(input())
+    while (game.time < until && game.winner === null && (!p.hp || p.stun > 0 || p.level < 3))
+      game.step(input())
   })
   await page.keyboard.press('r')
   await page.waitForFunction(() => game.player.cd[2] > 0)
@@ -157,10 +160,13 @@ async function exercise(browser, touch) {
   assert.ok(await page.locator('#guide').isVisible())
   // 只在截图阶段按逻辑帧推进，使两组对照图的计时器和视口与首版一致。
   const advanceTo = (tick) =>
-    page.evaluate((tick) => {
+    page.evaluate(async (tick) => {
       cancelAnimationFrame(frame)
       while (game.tick < tick) game.step(input())
-      for (let i = 0; i < 24; i++) scene.draw(walkTo, focus)
+      for (let i = 0; i < 24; i++) {
+        scene.draw(walkTo, focus)
+        if (i === 0 && Lanling?.settle) await Lanling.settle()
+      }
       hud()
     }, tick)
   await advanceTo(96)
@@ -236,7 +242,12 @@ async function exercise(browser, touch) {
     const layout = await page.evaluate(() => {
       const play = document.querySelector('#play').getBoundingClientRect()
       const roster = document.querySelector('#roster').getBoundingClientRect()
-      return { w: innerWidth, h: innerHeight, bottom: Math.round(play.bottom), right: Math.round(roster.right) }
+      return {
+        w: innerWidth,
+        h: innerHeight,
+        bottom: Math.round(play.bottom),
+        right: Math.round(roster.right),
+      }
     })
     assert.ok(layout.right <= layout.w && layout.bottom <= layout.h, JSON.stringify(layout))
   }

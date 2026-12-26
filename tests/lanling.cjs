@@ -22,7 +22,7 @@ async function inspect(page) {
   assert.notEqual(await page.locator('output').textContent(), saved)
   await page.click('a[href$="#lanling"]')
   await page.evaluate(() => Lanling.ready)
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
     const check = (condition, msg) => {
       if (!condition) throw new Error(msg)
     }
@@ -33,13 +33,19 @@ async function inspect(page) {
     const headings = new Set()
     let count = 0
     for (const [direction, clips] of lanlingAtlas.frames.entries()) {
+      await Lanling.prepare(0, direction, Object.keys(clips))
       const face = Math.PI / 2 - (direction * Math.PI) / 8 - TideView.yaw
       const p = Lanling.pose({ face, id: 0 }, 0)
       check(direction === p.direction, 'Incorrect yaw')
       headings.add(p.direction)
       for (const [clip, poses] of Object.entries(clips)) {
         for (const [frame, rect] of poses.entries()) {
-          check(rect.slice(0, clip === 'strideCut' ? 10 : 16).every(Number.isInteger) && rect[2] > 0 && rect[3] > 0, 'Broken crop')
+          check(
+            rect.slice(0, clip === 'strideCut' ? 10 : 16).every(Number.isInteger) &&
+              rect[2] > 0 &&
+              rect[3] > 0,
+            'Broken crop',
+          )
           check(Lanling.draw(ctx, { clip, frame, direction }, 1), 'Missing frame')
           count++
         }
@@ -60,7 +66,7 @@ async function inspect(page) {
         check(g.attack(u, target), 'Attack failed')
         for (let i = 0; i < 12; i++) {
           check(pose().clip === 'cut' && pose().frame === i, 'Cut offset ' + i)
-          check((target.hp < target.max) === (i >= 4), 'Hit offset ' + i)
+          check(target.hp < target.max === i >= 4, 'Hit offset ' + i)
           if (i === 4) check(Lanling.pose(target, g.time).clip === 'hurt', 'Missing recoil')
           g.step()
         }
@@ -130,7 +136,7 @@ async function compare(browser, brawl, sample) {
         ['mid', 316],
       ]) {
     const state = await page.evaluate(
-      ({ tick, brawl }) => {
+      async ({ tick, brawl }) => {
         const stop = brawl ? 216 : 306
         while (game.tick < tick) {
           const tick = game.tick
@@ -142,7 +148,10 @@ async function compare(browser, brawl, sample) {
           if (tick === stop + 5) commands.push({ skill: 1 })
           game.step(input())
         }
-        for (let i = 0; i < 24; i++) scene.draw(walkTo, focus)
+        for (let i = 0; i < 24; i++) {
+          scene.draw(walkTo, focus)
+          if (i === 0 && Lanling?.settle) await Lanling.settle()
+        }
         hud()
         const p = game.player
         return [game.tick, p.kind, p.x, p.y, p.hp, scene.screen(p), game.score, p.cd]

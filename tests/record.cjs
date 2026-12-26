@@ -17,15 +17,16 @@ async function capture(browser, brawl) {
   page.on('pageerror', (e) => errors.push(e.message))
   // 同回归用例，固定初始随机种子与乱斗抽签。
   await page.addInitScript(
-    ([seed, sample]) => {
+    ([seed, draw]) => {
       Date.now = () => seed
-      Math.random = () => (sample ? 0 : 0.2)
+      Math.random = () => draw
     },
-    [brawl ? 167 : 42, !!process.env.LANLING],
+    [brawl ? 167 : 42, process.env.LANLING ? 0 : (Number(process.env.BRAWL_PICK || 1) + 0.5) / 6],
   )
   await page.goto(url)
   if (process.env.LANLING) await page.evaluate(() => Lanling.ready)
   if (brawl) await page.click('#brawl')
+  else if (process.env.PICK) await page.locator('.pick').nth(Number(process.env.PICK)).click()
   await page.click('#play')
   await page.click('#skip')
   const until = (t) => page.waitForFunction((t) => game.time >= t, t)
@@ -48,6 +49,7 @@ async function capture(browser, brawl) {
   }
   const report = () =>
     page.evaluate(() => ({
+      kind: game.player.kind,
       time: game.time,
       hp: Math.round(game.player.hp),
       x: Math.round(game.player.x),
@@ -83,8 +85,14 @@ async function capture(browser, brawl) {
   await page.keyboard.up('a')
   const stats = await report()
   console.log(stats)
+  console.log(await page.evaluate(() => Lanling.stats))
   await context.close()
-  console.log(await page.video().path())
+  if (process.argv[2]) {
+    const filename = (brawl ? 'bridge' : 'islands') + '-' + stats.kind + '.webm'
+    await page.video().saveAs(resolve(process.argv[2], filename))
+    await page.video().delete()
+    console.log(filename)
+  } else console.log(await page.video().path())
   assert.ok(stats.dealt > 0)
   assert.deepEqual(errors, [])
 }

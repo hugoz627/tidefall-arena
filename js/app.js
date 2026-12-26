@@ -86,23 +86,19 @@ function randomHero() {
 }
 function select() {
   const h = heroes[pick]
-  const ctx = $('#miniature').getContext('2d')
-  ctx.clearRect(0, 0, 240, 240)
-  const b = brushes(ctx)
-  b.at(112, 209, 0, 1.78)
-  b.oval(0, 1, 46, 12, '#08152d', '#68c6ca', 1.6)
-  unitPainter({ time: 0 }, b).champion({
-    id: 0,
-    kind: pick,
-    team: 0,
-    face: 0.36,
-    wind: 0,
-    swing: 0,
-    casting: 0,
-    hit: 0,
-    recoil: 0,
-  })
-  b.end()
+  const current = pick
+  Lanling.ready
+    .then(() => {
+      if (game || pick !== current) return
+      const ctx = $('#miniature').getContext('2d')
+      ctx.clearRect(0, 0, 240, 240)
+      const b = brushes(ctx)
+      b.at(120, 209, 0, current === 2 ? 1.52 : 1.78)
+      b.oval(0, 1, 46, 12, '#08152d', '#68c6ca', 1.6)
+      Lanling.standby(ctx, current)
+      b.end()
+    })
+    .catch(() => console.warn('Portrait preview unavailable'))
   $('#approach').textContent = [
     '近战突进 · 新手推荐',
     '远程输出',
@@ -417,6 +413,7 @@ function start() {
   $('#attack span').textContent = coarse() ? '普攻' : '空格 普攻'
   $('#lobby').hidden = true
   $('#battle').hidden = false
+  Lanling.prepare(pick, 4, ['idle', 'run']).catch(() => console.warn('Initial pose unavailable'))
   scene = renderer(game, view, $('#map'))
   $('#badge').innerHTML = portrait(pick, true, 'hud')
   $('#actions').innerHTML = heroes[pick].skills
@@ -452,7 +449,9 @@ function start() {
       $('#cancelAim').classList.toggle('active', aimDrag.cancel)
       const d = TideView.inverse(dx, dy)
       aimDrag.vector =
-        Math.hypot(dx, dy) < 12 ? null : { a: Math.atan2(d.y, d.x), len: Math.min(1, Math.hypot(dx, dy) / 72) }
+        Math.hypot(dx, dy) < 12
+          ? null
+          : { a: Math.atan2(d.y, d.x), len: Math.min(1, Math.hypot(dx, dy) / 72) }
     }
     el.onpointerup = (e) => {
       if (aimDrag?.id === e.pointerId) releaseAim()

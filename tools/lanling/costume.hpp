@@ -6,6 +6,16 @@ void Model::stone(Basis b, float s) {
     bead(b(-s * .18f, s * .26f, s * .97f), s * .11f, Mat(0xffffff, gem));
 }
 void Model::head(Basis b, float motion, float wave, float spin) {
+    if (kind == 2)
+        b.x = b.x * 1.14f;
+    if (kind == 4) {
+        b.y = b.y * .96f;
+        b.x = b.x * 1.075f;
+    }
+    if (kind == 3) {
+        b.x = b.x * .958f;
+        b.y = b.y * 1.04f;
+    }
     vector<Ring> profile = {{0, .35f, 1, 7.5f},
                             {.65f, 2.38f, 3.8f, 5.52f},
                             {2, 4.46f, 6.2f, 3.31f},
@@ -36,7 +46,8 @@ void Model::head(Basis b, float motion, float wave, float spin) {
         88, 61, face,
         [&](float u, float v) {
             auto r = spline(profile, v);
-            float cheek = expf(-powf((abs(sinf(u * tau)) * r.w - 4.7f) * .36f, 2) - powf((r.y - 6.7f) * .4f, 2));
+            float cheek =
+                expf(-powf((abs(sinf(u * tau)) * r.w - 4.7f) * .36f, 2) - powf((r.y - 6.7f) * .4f, 2));
             return Mat(mix(flesh.c, rgb(0xf09976), cheek * .52f), skin);
         },
         true);
@@ -44,14 +55,20 @@ void Model::head(Basis b, float motion, float wave, float spin) {
     for (float s : {-1.f, 1.f}) {
         orb(b.local({s * 8.1f, 7.2f, .15f}).roll(-s * .32f), {1.52f, 2.9f, 1.54f}, flesh);
         orb(b.local({s * 8.86f, 7.2f, 1.f}), {.68f, 1.66f, .64f}, lip);
-        Basis e = b.local({s * 3.66f, 8.87f, 8.66f}).yaw(s * .42f).roll(s * .12f);
+        Basis e = b.local({s * 3.66f, 8.87f, 8.66f})
+                      .yaw(s * .42f)
+                      .roll(s * (kind == 1   ? .26f
+                                 : kind == 4 ? -.04f
+                                             : .12f));
+        if (kind == 4)
+            e.y = e.y * 1.17f;
         auto lid = [&](float t, float h) {
             float x = 2 * t - 1;
             return e(s * 2.58f * x, (1 - x * x) * h, .6f - .47f * x * x);
         };
         sheet(22, 5, [&](float u, float v) { return lid(u, mix(-.67f, .72f, v)); }, Mat(0xfff5e6, skin));
         orb(e.local({-s * .27f, 0, .58f}), {.79f, .79f, .19f}, dark);
-        orb(e.local({-s * .28f, -.12f, .62f}), {.65f, .64f, .22f}, Mat(0x0d9395, gem));
+        orb(e.local({-s * .28f, -.12f, .62f}), {.65f, .64f, .22f}, kind ? jade : Mat(0x0d9395, gem));
         orb(e.local({-s * .26f, .11f, .78f}), {.43f, .55f, .11f}, dark);
         bead(e(-.22f - s * .26f, .24f, .88f), .17f, white);
         sweep([&](float t) { return lid(t, .74f) + e.z * .11f; },
@@ -62,8 +79,8 @@ void Model::head(Basis b, float motion, float wave, float spin) {
                {.1f, .43f, .34f, 0}, dark, Y, .76f);
         orb(b.local({s * .88f, 6.16f, 9.87f}), {.58f, .44f, .65f}, flesh.shade(.93f));
         orb(b.local({s * .73f, 5.98f, 10.39f}), {.28f, .12f, .16f}, lip);
-        strand({b(0, 4, 10.02f), b(.95f * s, 4.14f, 9.99f), b(2.18f * s, 4.21f, 9.11f)}, {.19f, .24f, .03f}, lip,
-               Y);
+        strand({b(0, 4, 10.02f), b(.95f * s, 4.14f, 9.99f), b(2.18f * s, 4.21f, 9.11f)}, {.19f, .24f, .03f},
+               lip, Y);
         strand({b(0, 3.73f, 10.08f), b(1.24f * s, 3.78f, 9.85f), b(2.18f * s, 4.21f, 9.11f)}, {.22f, .19f, 0},
                Mat(0xdc7f68, skin), Y);
         cord({b(0, 3.98f, 10.24f), b(1.36f * s, 3.98f, 9.88f), b(s * 2.19f, 4.21f, 9.19f)}, .086f,
@@ -81,6 +98,8 @@ void Model::head(Basis b, float motion, float wave, float spin) {
             return b(9.63f * r * sinf(a), 11 + 12.1f * sinf(t), -.83f + 11.23f * r * cosf(a));
         },
         tress, true);
+    if (kind)
+        return crown(b, motion, wave);
     for (float s : {-1.f, 1.f}) {
         for (int i = 0; i < 8; i++) {
             float a = .22f + .162f * i;
@@ -111,7 +130,8 @@ void Model::head(Basis b, float motion, float wave, float spin) {
             V p = pin(s * (2.8f - j * 2), 2.96f + j * 2.22f, 1.8f);
             V tip = pin(s * (3.6f - j * 4), 4 + j * 3.3f, 3.1f);
             strand({pin.o, p, tip}, {.14f, 1.14f, 0}, gold, pin.x, .55f);
-            strand({pin(0, 0, .35f), p + pin.z * .49f, tip}, {.05f, .56f, 0}, j == 1 ? jade : gilt, pin.x, .32f);
+            strand({pin(0, 0, .35f), p + pin.z * .49f, tip}, {.05f, .56f, 0}, j == 1 ? jade : gilt, pin.x,
+                   .32f);
         }
         stone(pin, 1.65f);
     }
@@ -124,8 +144,8 @@ void Model::head(Basis b, float motion, float wave, float spin) {
                 b(-8.32f - .67f * i, 8.6f + .9f * i, 5.7f - i * .3f)},
                {1.1f, 2.64f, 2.23f, 1.12f, 0}, i == 1 ? aqua : tress.shade(1.25f), b.x + b.y, .57f);
     }
-    strand({b(1, 20, 5), b(1, 17, 11), b(-.9f, 14, 11.4f), b(-3, 11, 10.2f)}, {1.03f, 1.59f, 1.05f, .01f}, tress,
-           b.x, .54f);
+    strand({b(1, 20, 5), b(1, 17, 11), b(-.9f, 14, 11.4f), b(-3, 11, 10.2f)}, {1.03f, 1.59f, 1.05f, .01f},
+           tress, b.x, .54f);
     strand({b(2, 20, 5), b(3, 18, 10.7f), b(4.6f, 14, 10.45f), b(7, 10, 9.2f)}, {1.1f, 2.3f, 1.35f, .01f},
            aqua.shade(.67f), b.x, .54f);
     Basis tie = b.local({0, 19, -10}).lean(-1.07f);
@@ -137,17 +157,20 @@ void Model::head(Basis b, float motion, float wave, float spin) {
         float l = 38 + 8 * z + 5 * sinf(5 * a);
         V p = tie(2 * x, 4, 2 * z);
         float flow = motion * 16;
-        strand({p, b(x * 4, 25 + z * 4, -20),
-                b(x * 5 + 4 + spin * 12, 21 + z * 5 + wave * 2 + motion * 8, -28 - flow * .2f),
-                b(x * 4 + 9 + spin * 24, 10 + z * 5 + flow * .96f + wave * 3, -34 - flow * .63f),
-                b(12 + x * 6 + wave * 5 + 4 * z + spin * 29, 19 - l + flow * 1.45f, -31 + z * 6 - flow),
-                b(5 + x * 7 + wave * 8 + 6 * z + spin * 36, 8 - l + flow * 2.11f, -39 + z * 7 - flow * 1.36f)},
-               {1.51f, 2.5f, 2.67f, 1.88f, 1.13f, 0}, (i % 4 == 0 ? aqua : tress).shade(1 + .27f * x), b.x, .72f,
-               26);
+        strand(
+            {p, b(x * 4, 25 + z * 4, -20),
+             b(x * 5 + 4 + spin * 12, 21 + z * 5 + wave * 2 + motion * 8, -28 - flow * .2f),
+             b(x * 4 + 9 + spin * 24, 10 + z * 5 + flow * .96f + wave * 3, -34 - flow * .63f),
+             b(12 + x * 6 + wave * 5 + 4 * z + spin * 29, 19 - l + flow * 1.45f, -31 + z * 6 - flow),
+             b(5 + x * 7 + wave * 8 + 6 * z + spin * 36, 8 - l + flow * 2.11f, -39 + z * 7 - flow * 1.36f)},
+            {1.51f, 2.5f, 2.67f, 1.88f, 1.13f, 0}, (i % 4 == 0 ? aqua : tress).shade(1 + .27f * x), b.x, .72f,
+            26);
     }
 }
 // 交领、织带和两层收腰护甲。
 void Model::jacket(Basis b) {
+    if (kind)
+        return tunic(b);
     vector<Ring> chest = {{-5, 13, 10},       {2, 17, 12},  {11, 14.8f, 10.3f}, {20, 14, 10}, {30, 16.1f, 11},
                           {40, 19.4f, 13, 1}, {47, 21, 12}, {51, 20, 10},       {55, 10, 7},  {56, 5, 4}};
     loft(b, navy, chest, 10, .026f);
@@ -164,7 +187,8 @@ void Model::jacket(Basis b) {
             float fold = .66f * sinf(a * 9 + v * 4 + s) * sinf(pi * v);
             return surface(s * a, mix(.142f, .911f, v), 1.12f + fold);
         };
-        sheet(42, 24, coat, [=](float, float v) { return Mat(mix(blue.c, sea.c, .29f + .68f * v * v), fabric); });
+        sheet(42, 24, coat,
+              [=](float, float v) { return Mat(mix(blue.c, sea.c, .29f + .68f * v * v), fabric); });
         tube([&](float t) { return coat(.033f, t); }, .55f, gilt, 24);
         tube([&](float t) { return coat(.07f, t); }, .22f, white, 24);
         auto collar = [&](float t) {
@@ -192,7 +216,9 @@ void Model::jacket(Basis b) {
             auto feather = [&](float t) {
                 return surface(s * (pi - .12f - t * (.49f + .22f * j)), .45f + .074f * j + .13f * t, 2.f);
             };
-            sweep(feather, [](float t) { return .04f + 1.16f * sinf(pi * t); }, j == 2 ? gold : sea, .5f, Y, 18);
+            sweep(
+                feather, [](float t) { return .04f + 1.16f * sinf(pi * t); }, j == 2 ? gold : sea, .5f, Y,
+                18);
         }
     }
     for (int j = 0; j < 5; j++) {
@@ -209,9 +235,10 @@ void Model::jacket(Basis b) {
     loft(b, navy, {{50, 9, 8}, {54, 8, 8}, {58.6f, 7.3f, 7.4f}});
     hoop(b.local({0, 58.6f, 0}), 7.26f, 7.3f, .46f, gilt);
     for (float s : {-1.f, 1.f}) {
-        strand({b(0, 39, 16), b(s * 5, 42, 16.1f), b(s * 14, 46, 13.35f), b(s * 19, 50, 9)}, {1, 2.11f, 1.42f, 0},
-               gold, Y, .37f);
-        cord({b(0, 41, 16.37f), b(s * 5, 44, 16.38f), b(s * 14, 47.57f, 13.6f), b(s * 19, 50, 9)}, .34f, gilt);
+        strand({b(0, 39, 16), b(s * 5, 42, 16.1f), b(s * 14, 46, 13.35f), b(s * 19, 50, 9)},
+               {1, 2.11f, 1.42f, 0}, gold, Y, .37f);
+        cord({b(0, 41, 16.37f), b(s * 5, 44, 16.38f), b(s * 14, 47.57f, 13.6f), b(s * 19, 50, 9)}, .34f,
+             gilt);
     }
     for (float s : {-1.f, 1.f}) {
         cord({b(0, 35, 16.08f), b(2.91f * s, 39, 17.18f), b(0, 46, 17)}, .52f, gilt);
@@ -221,6 +248,8 @@ void Model::jacket(Basis b) {
 }
 // 肩甲各层沿上臂逐渐缩小，保留一侧白色护肩，另一侧为鎏金翎甲。
 void Model::armor(Basis b, float s) {
+    if (kind)
+        return pauldron(b, s);
     for (int j = 0; j < 3; j++) {
         auto shell = [&](float u, float v) {
             float a = mix(-2.53f, 2.53f, u), t = .01f + 1.32f * v;
@@ -246,6 +275,8 @@ void Model::armor(Basis b, float s) {
     }
 }
 void Model::sash(Basis b, float wave, float motion, float spin) {
+    if (kind)
+        return mantle(b, wave, motion, spin);
     // 后摆分片随风外扬，边缘嵌两道滚边，衣里保持深色。
     for (float s : {-1.f, 1.f})
         for (int j = 0; j < 2; j++) {
@@ -256,8 +287,9 @@ void Model::sash(Basis b, float wave, float motion, float spin) {
                 float air = motion * .79f + .22f * abs(spin);
                 float r = 17.36f + 2 * j + 18 * v + g - 7 * v * v;
                 float x = r * s * sinf(a) + v * v * (6 * wave + spin * 32 + 4);
-                float y = 9 - len * v +
-                          (11 * cosf(a * 1.38f + .7f) + 6 * wave * s + 11 * sinf(3.4f * u) + air * 36) * v * v;
+                float y =
+                    9 - len * v +
+                    (11 * cosf(a * 1.38f + .7f) + 6 * wave * s + 11 * sinf(3.4f * u) + air * 36) * v * v;
                 float z = (13 + 11 * v + g) * cosf(a) - (11 + air * 43) * v * v - 8 * v;
                 return b(x, y, z);
             };
@@ -321,8 +353,9 @@ void Model::sash(Basis b, float wave, float motion, float spin) {
                      5 - v * (j ? 35 : 44) + v * (8 * cosf(a * 3) + 11 * u + 12 * motion),
                      13.1f * cosf(a) + 2.4f + v * (d * 1.9f + 4 + motion * 14) + j * 1.98f);
         };
-        sheet(34, 22, panel,
-              [&](float, float v) { return Mat(mix(j ? blue.c : navy.c, j ? sea.c : blue.c, v * v), fabric); });
+        sheet(34, 22, panel, [&](float, float v) {
+            return Mat(mix(j ? blue.c : navy.c, j ? sea.c : blue.c, v * v), fabric);
+        });
         for (float t : {0.f, 1.f})
             tube([&](float v) { return panel(t, v); }, .42f, gold);
         for (float t : {.93f, 1.f})
@@ -404,6 +437,28 @@ void Model::leg(Basis hip, float s, V foot, float pitch, float turn) {
     for (float k : {-1.f, 1.f})
         cord({cap(0, -7, 2), cap(5 * k, -2, 3.5f), cap(7 * k, 6, 1)}, .68f, gold);
     stone(cap.local({0, .7f, 4}), 1.9f);
+    // 护胫各有不同的外轮廓，重甲压膝、弓手羽翼、术师纱靴、医师叶片、夜枭绑腿。
+    if (kind == 2) {
+        loft(shin, plate, {{3, 6, 8}, {12, 8, 9}, {30, 10, 10}, {42, 10, 11}});
+        for (float y : {13.f, 27.f, 38.f})
+            hoop(shin.local({0, y, 0}), 10, 11, 1, gold);
+        orb(cap, {10, 10, 7}, gold);
+        stone(cap.local({0, 0, 7}), 4);
+    } else if (kind == 3) {
+        loft(shin, white, {{1, 6, 8}, {11, 7, 8}, {23, 9, 9}, {33, 10, 10}}, 7, .06f);
+        for (float y : {4.f, 31.f})
+            hoop(shin.local({0, y, 0}), y < 8 ? 6 : 10, y < 8 ? 8 : 10, .7f, gilt);
+    } else if (kind == 1 || kind == 4) {
+        for (int i = 0; i < 3; i++)
+            strand({shin(s * 6, 17, 1), shin(s * (9 + i), 25, 5 - i * 3),
+                    shin(s * (12 + i * 2), 34 - i * 4, -i * 4)},
+                   {1, kind == 1 ? 2.f : 4.f, .1f}, i % 2 ? blue : sea, shin.z, .54f);
+    } else if (kind == 5) {
+        for (int i = 0; i < 5; i++) {
+            auto strap = shin.local({0, 12.f + 4 * i, 0}).roll((i % 2 ? .37f : -.37f) * s);
+            hoop(strap, 7, 8, 1.45f, i == 3 ? sea : navy);
+        }
+    }
     loft(shoe, black,
          {{.25f, 5, 12, 4},
           {1.4f, 5.72f, 13, 4},
@@ -432,7 +487,8 @@ void Model::arm(Basis body, float s, V dest, V bladeDir, V guard) {
           {l, 8.1f, 8},
           {l + 4, 6, 6}},
          6, .091f);
-    loft(lower, black, {{2, 3, 3}, {9, 3.71f, 4.2f}, {r - 5, 5.91f, 6.39f}, {r, 6.14f, 6.46f}, {r + 3, 5, 5}});
+    loft(lower, black,
+         {{2, 3, 3}, {9, 3.71f, 4.2f}, {r - 5, 5.91f, 6.39f}, {r, 6.14f, 6.46f}, {r + 3, 5, 5}});
     loft(lower, plate, {{7, 4.6f, 4.8f}, {10, 4.9f, 5.06f}, {r - 10, 6.54f, 6.91f}, {r - 4, 6.93f, 7.22f}});
     for (float y : {7.f, 9.f, r - 7, r - 4})
         hoop(lower.local({0, y, 0}), y < 12 ? 4.84f : 6.84f, y < 12 ? 5.1f : 7.24f, .58f, gilt);
@@ -449,17 +505,18 @@ void Model::arm(Basis body, float s, V dest, V bladeDir, V guard) {
     }
     armor(body.local({19.6f * s, 47, 0}), s);
     // 剑柄穿过蜷曲指节，指根、拇指和腕部共用同一个握点。
-    if (s < 0) {
+    if (s < 0 || kind == 5 || kind == 2) {
         Basis swordFrame = axis(dest, dest + bladeDir, guard);
-        sword(swordFrame);
+        if (!kind)
+            sword(swordFrame);
         V radial = unit(lower.y - bladeDir * dot(lower.y, bladeDir));
         Basis palm{dest, cross(bladeDir, radial), bladeDir, radial};
         orb(palm.local({0, 0, 2.98f}), {4.36f, 5.23f, 3.57f}, black);
         orb(lower.local({0, 4, 0}), {3.97f, 4.52f, 3.83f}, black);
         for (int i = 0; i < 4; i++) {
             float y = 3.56f - 2.25f * i;
-            cord({palm(-2, y, 4), palm(-3.08f, y, .12f), palm(-1.82f, y, -2.66f), palm(1.62f, y, -2.43f)}, 1.27f,
-                 Mat(0x422f30, velvet));
+            cord({palm(-2, y, 4), palm(-3.08f, y, .12f), palm(-1.82f, y, -2.66f), palm(1.62f, y, -2.43f)},
+                 1.27f, Mat(0x422f30, velvet));
             orb(palm.local({-1.75f, y, -3.1f}), {1.17f, .86f, .69f}, steel, 10);
         }
         cord({palm(2.4f, 1, 3), palm(3.13f, 4.3f, 0), palm(.45f, 3.34f, -3.26f)}, 1.49f, black);
@@ -489,8 +546,8 @@ void Model::sword(Basis b) {
     for (int i : {-16, 6, 7})
         hoop(b.local({0, float(i), 0}), 2.13f, 2.13f, .53f, gilt);
     for (float s : {-1.f, 1.f}) {
-        strand({b.o + 9 * b.y, b(s * 5, 10, 0), b(s * 10, 14, 0), b(s * 15, 15, 0)}, {2, 2.5f, 1.24f, 0}, gold,
-               b.y, .81f);
+        strand({b.o + 9 * b.y, b(s * 5, 10, 0), b(s * 10, 14, 0), b(s * 15, 15, 0)}, {2, 2.5f, 1.24f, 0},
+               gold, b.y, .81f);
         strand({b.o + 9 * b.y, b(s * 6, 8, 0), b(s * 11, 6, 0)}, {1.5f, 1.6f, 0}, gilt, b.y, .78f);
         stone(b.local({0, 10, s * 2}).yaw(s < 0 ? pi : 0), 3.13f);
         for (float k : {-1.f, 1.f}) {

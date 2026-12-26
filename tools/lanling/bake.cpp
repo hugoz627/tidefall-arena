@@ -1,6 +1,8 @@
 // 在开发机离线烘焙透明精灵。战斗端只读 WebP 与帧坐标。
 #include "sculpt.hpp"
 #include "costume.hpp"
+#include "crew.hpp"
+#include "actions.hpp"
 #include "motion.hpp"
 #include <webp/encode.h>
 #include <filesystem>
