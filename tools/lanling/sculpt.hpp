@@ -86,6 +86,10 @@ using Paint = function<Mat(float, float)>;
 // 所有曲面直接计算连续法向，双面裁布，近景不画轮廓线。
 struct Model {
     vector<Triangle> tris;
+    // 按髋关节对齐上、下层。记录腿、衣摆与握剑点，用于烘焙和几何复核。
+    size_t legsEnd = 0, split = 0, clothEnd = 0;
+    V pivot, planted;
+    Basis grip;
     void sheet(int w, int h, Field pos, Paint paint, bool wrap = false) {
         int stride = w + 1;
         vector<Vertex> grid(stride * (h + 1));

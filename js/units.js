@@ -174,8 +174,8 @@ function unitPainter(g, b) {
     }
     if (u.stun > 0) for (let j = 0; j < 3; j++) gem(Math.cos(g.time * 9 + j * 2.1) * 16, -93, 4, gold)
   }
-  function champion(u) {
-    if (u.kind === 0 && Lanling && Lanling.draw(ctx, Lanling.pose(u, g.time))) {
+  function champion(u, rim) {
+    if (u.kind === 0 && Lanling && Lanling.draw(ctx, Lanling.pose(u, g.time), 0.5, rim)) {
       status(u)
       return
     }

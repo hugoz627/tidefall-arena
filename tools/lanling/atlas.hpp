@@ -1,3 +1,4 @@
+#include "outline.hpp"
 // 每个朝向单独打包。按高度排列，四周留出透明边距，双线性采样不会串帧。
 struct Clip {
     string name;
@@ -5,21 +6,41 @@ struct Clip {
     bool loop;
 };
 const vector<Clip> clips = {{"idle", 16, true},  {"walk", 20, true},  {"run", 20, true},   {"cut", 12, false},
-                            {"dash", 11, false}, {"spin", 11, false}, {"wave", 11, false}, {"hurt", 5, false}};
+                            {"dash", 11, false}, {"spin", 11, false}, {"wave", 11, false}, {"hurt", 5, false}, {"strideCut", 12, false}};
 constexpr int directions = 16;
-constexpr float density = 1.5f, pitch = .323f;
+constexpr float density = 1.12f, pitch = .323f;
 string pack(int direction, const Clip &clip, string directory) {
     struct Cell {
         Frame frame;
         int x = 0, y = 0;
     };
     vector<Cell> cells;
-    Model m;
+    Model m, lower;
+    vector<string> anchors;
     m.tris.reserve(185000);
     for (int i = 0; i < clip.count; i++) {
         m.tris.clear();
         m.pose(clip.name, float(i) / (clip.loop ? clip.count : clip.count - 1));
-        cells.push_back({render(m, tau * direction / directions, density, 2, pitch)});
+        // 俯视角保留面部细节，腿部向下逐渐过渡到地表纵深投影，鞋底与地面同基准。
+        float angle = tau * direction / directions;
+        Basis camera = Basis{}.lean(pitch).yaw(angle);
+        lower.tris.assign(m.tris.begin(), m.tris.begin() + m.split);
+        if (clip.name == "run" || clip.name == "walk") {
+            for (size_t j = 0; j < m.legsEnd; j++) {
+                auto &tri = lower.tris[j];
+                for (auto v : {&tri.a, &tri.b, &tri.c}) {
+                    float depth = Basis{}.yaw(angle).vec(v->p).z;
+                    v->p.y -= (.61f - sinf(pitch)) * depth * ease(86, 13, v->p.y) / cosf(pitch);
+                }
+            }
+        }
+        m.tris.erase(m.tris.begin(), m.tris.begin() + m.split);
+        V hip = camera.vec(m.pivot), foot = Basis{}.yaw(angle).vec(m.planted);
+        auto fixed = [](float v) { return to_string(int(roundf(v * 100))); };
+        anchors.push_back(fixed(hip.x) + "," + fixed(-hip.y) + "," + fixed(foot.x) + "," + fixed(.61f * foot.z));
+        cells.push_back({render(m, angle, density, 2, pitch)});
+        if (clip.name != "strideCut")
+            cells.push_back({render(lower, angle, density, 2, pitch)});
     }
     vector<Cell *> order;
     for (auto &c : cells)
@@ -60,18 +81,49 @@ string pack(int direction, const Clip &clip, string directory) {
         x += f.w + 2;
         row = max(row, f.h + 2);
     }
-    out.save(directory + "/" + clip.name + "-" + to_string(direction) + ".webp", 95);
+    out.save(directory + "/" + clip.name + "-" + to_string(direction) + ".webp", 89);
     string json = "[";
-    for (auto &c : cells) {
-        auto &f = c.frame;
-        if (json.size() > 1)
-            json += ",";
-        json += "[" + to_string(c.x) + "," + to_string(c.y) + "," + to_string(f.w) + "," + to_string(f.h) + "," +
-                to_string(f.ox) + "," + to_string(f.oy) + "]";
+    int index = 0;
+    for (auto &anchor : anchors) {
+        if (index) json += ",";
+        json += "[";
+        for (int j = 0; j < (clip.name == "strideCut" ? 1 : 2); j++) {
+            auto &c = cells[index++];
+            auto &f = c.frame;
+            for (auto k : {c.x, c.y, f.w, f.h, f.ox, f.oy})
+                json += to_string(k) + ",";
+        }
+        json += anchor;
+        int n = clip.name == "strideCut" ? 1 : 2;
+        for (int j = index - n; j < index; j++)
+            json += ",\"" + outline(cells[j].frame) + "\"";
+        json += "]";
     }
     return json + "]";
 }
 int main(int argc, char **argv) {
+    if (argc == 2 && string(argv[1]) == "--check") {
+        // 在连续采样的剑刃中心线周围留出半刃宽，检测与衣摆网格顶点的最小间隙。
+        Model m;
+        for (string clip : {"cut", "strideCut", "spin", "dash", "wave"}) {
+            float minimum = 1000, when = 0;
+            for (int i = 0; i <= 88; i++) {
+                m.tris.clear();
+                m.pose(clip, i / 88.f);
+                for (size_t j = m.legsEnd; j < m.clothEnd; j++) {
+                    V p = m.tris[j].a.p - m.grip.o;
+                    float d = norm(p - m.grip.y * clamp(dot(p, m.grip.y), 10.f, 106.f)) - 4.65f;
+                    if (d < minimum) {
+                        minimum = d;
+                        when = i / 88.f;
+                    }
+                }
+            }
+            cout << clip << " clearance cm " << minimum << " phase " << when << endl;
+            if (minimum < 0) return 2;
+        }
+        return 0;
+    }
     if (argc == 2) {
         string dir = argv[1];
         filesystem::create_directories(dir);
@@ -91,7 +143,7 @@ int main(int argc, char **argv) {
         for (auto &worker : pool)
             worker.join();
         ofstream js(dir + "/frames.js");
-        js << "// 离线烘焙生成。帧数据依次为图集左、上、宽、高、脚底横纵坐标。\n"
+        js << "// 离线烘焙生成。上下层各为左、上、宽、高、原点横纵坐标，再记髋和支撑点投影（百分之一厘米）与轮廓。\n"
            << "const lanlingAtlas = { density: " << density << ", frames: [\n";
         for (auto &data : sheets)
             js << data << ",\n";

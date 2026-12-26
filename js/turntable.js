@@ -10,6 +10,7 @@ const names = {
   walk: '走步',
   run: '奔跑',
   cut: '普攻',
+  strideCut: '走砍',
   dash: '掠潮',
   spin: '回澜',
   wave: '沧海决',
@@ -22,6 +23,7 @@ const sequence = [
   ['run', 4, 2.65],
   ['run', 6, 1.33],
   ['cut', 3, 1.6],
+  ['strideCut', 4, 1.6],
   ['dash', 4, 1.8],
   ['spin', 1, 1.8],
   ['wave', 3, 1.8],
@@ -58,7 +60,7 @@ function show() {
   // 预留大招举剑的高度，手机窄屏按可见范围限制剑尖。
   const scale = Math.min(
     innerWidth <= 680 && clip !== 'idle' ? 2.18 : 3.04,
-    { wave: 2, cut: 2.37 }[clip] || 3.04,
+    { wave: 2, cut: 2.37, strideCut: 2.37 }[clip] || 3.04,
   )
   if (detail) {
     const [px, py] = stillPivots[direction]

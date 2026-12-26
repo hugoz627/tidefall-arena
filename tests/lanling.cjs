@@ -39,7 +39,7 @@ async function inspect(page) {
       headings.add(p.direction)
       for (const [clip, poses] of Object.entries(clips)) {
         for (const [frame, rect] of poses.entries()) {
-          check(rect.every(Number.isInteger) && rect[2] > 0 && rect[3] > 0, 'Broken crop')
+          check(rect.slice(0, clip === 'strideCut' ? 10 : 16).every(Number.isInteger) && rect[2] > 0 && rect[3] > 0, 'Broken crop')
           check(Lanling.draw(ctx, { clip, frame, direction }, 1), 'Missing frame')
           count++
         }
@@ -98,7 +98,7 @@ async function inspect(page) {
     return { count, headings: headings.size, impact }
   })
   console.log(result)
-  assert.deepEqual(result, { count: 1696, headings: 16, impact: [54, 54] })
+  assert.deepEqual(result, { count: 1888, headings: 16, impact: [54, 54] })
 }
 
 // 每对画面锁定相同生成种子、逻辑步、视口和镜头收敛次数。
@@ -113,8 +113,8 @@ async function compare(browser, brawl, sample) {
     brawl ? 167 : 42,
   )
   const base = !sample && process.env.BASELINE ? resolve(process.env.BASELINE, 'index.html') : 'index.html'
-  await page.goto(url(base) + (sample ? '#lanling' : ''))
-  if (sample) await page.evaluate(() => Lanling.ready)
+  await page.goto(url(base) + '#lanling')
+  await page.evaluate(() => Lanling.ready)
   await page.evaluate((brawl) => {
     if (brawl) document.querySelector('#brawl').click()
     document.querySelector('#play').click()

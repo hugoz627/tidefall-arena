@@ -41,7 +41,7 @@ void Model::pose(string action, float t) {
         dir =
             unit({-.5f - .11f * stride, run ? -.34f + .16f * stride : -.48f + .1f * stride, run ? -.86f : -.54f});
     }
-    if (action == "cut") {
+    if (action == "cut" || action == "strideCut") {
         // 第四个逻辑步为近战命中。先向剑侧转胯提肘，腕部滞后，过中线后减速。
         float f = t * 11;
         auto curve = [&](vector<float> v) { return spline(v, t); };
@@ -54,8 +54,8 @@ void Model::pose(string action, float t) {
         lean += .24f * hit;
         bank -= .13f * wind + .19f * hit;
         float azimuth =
-            curve({-.99f, -1.75f, -2.37f, -1.71f, -.06f, 1.01f, 1.46f, 1.34f, .82f, .14f, -.93f, -.84f});
-        float altitude = curve({-.43f, .25f, .67f, .63f, .06f, -.23f, -.39f, -.67f, -.71f, -.69f, -.6f, -.54f});
+            curve({-.99f, -1.75f, -2.37f, -1.71f, 0.f, .94f, 1.22f, 1.02f, .62f, .02f, -.52f, -.84f});
+        float altitude = curve({-.43f, .25f, .67f, .63f, .06f, -.23f, -.33f, -.41f, -.49f, -.54f, -.56f, -.54f});
         dir = {cosf(altitude) * sinf(azimuth), sinf(altitude), cosf(altitude) * cosf(azimuth)};
         hand = spline(vector<V>{{-41, 89, 18},
                                 {-54, 120, 7},
@@ -63,17 +63,26 @@ void Model::pose(string action, float t) {
                                 {-36, 146, 35},
                                 {-6, 111, 74},
                                 {32, 92, 66},
-                                {47, 85, 43},
-                                {37, 83, 42},
-                                {19, 83, 50},
-                                {-9, 82, 51},
-                                {-31, 84, 37},
+                                {43, 99, 56},
+                                {35, 97, 56},
+                                {16, 94, 57},
+                                {-9, 90, 54},
+                                {-30, 86, 39},
                                 {-40, 87, 20}},
                       t);
         other = other + V{-16 * wind + 16 * follow, 22 * wind + 12 * hit, 7 * wind - 54 * hit};
-        spin = -.7f * hit + .31f * wind;
+        spin = -.44f * hit + .31f * wind;
         wave = sinf(f * .52f);
         flow = hit * .48f;
+        // 走砍从拖剑起势，回到身侧再压腕向后，剑尖经外侧绕开腰间飘带。
+        if (action == "strideCut") {
+            float jog = 1 - ease(0, 2, f) + ease(8, 11, f);
+            float out = ease(7, 10, f);
+            lean += .17f * jog;
+            hand = mix(hand, {-43, 93, 10}, jog);
+            dir = unit(mix(dir, {-.54f, -.31f, -.84f}, jog) - X * (out * (1-jog) * .96f + wind * .4f));
+            flow += jog * .86f;
+        }
     }
     if (action == "dash") {
         // 掠潮在按下时已完成位移与伤害，第一帧即探身送剑。
@@ -138,8 +147,12 @@ void Model::pose(string action, float t) {
     Basis body = base.local(root).yaw(twist).lean(lean).roll(bank);
     leg(hip, -1, base(lead), toe, turn - .16f);
     leg(hip, 1, base(trail), heel, turn + .27f);
-    jacket(body);
+    legsEnd = tris.size();
+    pivot = hip.o;
+    planted = t < .5f ? lead : trail;
     sash(hip, wave, flow, spin);
+    clothEnd = tris.size();
+    jacket(body);
     Basis neck = base.yaw(look + .14f * twist).lean(-.086f + .47f * lean).roll(.52f * bank);
     neck.o = body(0, 61 + .81f * breath, 2);
     head(neck, flow, wave, spin);

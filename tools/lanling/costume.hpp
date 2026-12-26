@@ -279,6 +279,7 @@ void Model::sash(Basis b, float wave, float motion, float spin) {
                     .33f, j ? gilt : sea, 22);
             }
         }
+    split = tris.size();
     // 腰封、佩玉、流苏与非对称飘带。
     loft(b, black, {{4, 18, 13}, {6, 18.6f, 13.6f}, {14, 17.6f, 13.9f}, {16, 17.2f, 13}});
     for (int j : {0, 1, 2}) {
@@ -301,7 +302,7 @@ void Model::sash(Basis b, float wave, float motion, float spin) {
     for (int i = 0; i < 2; i++) {
         float s = i ? 1 : -1;
         auto ribbon = [&](float u, float v) {
-            float x = s * (17 + v * 17) + 16 * v * v * wave + spin * 42 * v;
+            float x = s * (17 + v * 17) + 16 * v * v * wave + spin * 24 * v;
             float y = 9 - v * (53 + 11 * s) + 37 * v * v * motion + 9 * v * sinf(6 * v + 2 * wave + s);
             float z = -4 - 59 * v * v * (.42f + motion);
             float w = (u - .5f) * (8 - 3 * v);
@@ -316,7 +317,7 @@ void Model::sash(Basis b, float wave, float motion, float spin) {
             float a = 1 - u * 1.88f;
             float d = sinf(u * 14 + v * 2 + wave);
             float r = 18 + v * 9;
-            return b(sinf(a) * r + v * (wave * 5 - 9 + spin * 19),
+            return b(sinf(a) * r + v * (wave * 5 - 9 + spin * 11),
                      5 - v * (j ? 35 : 44) + v * (8 * cosf(a * 3) + 11 * u + 12 * motion),
                      13.1f * cosf(a) + 2.4f + v * (d * 1.9f + 4 + motion * 14) + j * 1.98f);
         };
@@ -475,6 +476,7 @@ void Model::arm(Basis body, float s, V dest, V bladeDir, V guard) {
 }
 // 双刃长剑。按脊线、血槽、刃面、开锋分别计算受光。
 void Model::sword(Basis b) {
+    grip = b;
     loft(b, black, {{-18, 1.91f, 1.91f}, {-15, 1.87f, 1.87f}, {8, 1.91f, 1.91f}, {10, 2.5f, 2.5f}});
     for (int i = 0; i < 2; i++)
         tube(

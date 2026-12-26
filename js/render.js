@@ -280,13 +280,41 @@ function renderer(g, canvas, mini) {
     }
     end()
   }
-  function bodies() {
+  // 目标准星与出手楔形共用战斗逻辑的锁定点、攻击角，保持脚圈内侧可见。
+  function signals(target) {
+    if (!player.hp) return
+    if (target?.hp) {
+      const p = project(target.x, target.y)
+      const r = target.type === 'hero' ? 23 : target.r + 5
+      at(p.x, p.y - tall(target) * .54)
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(pi / 2)
+        const points = [r - 10, -r, r, -r, r, -r + 10]
+        path(null, points, ink, 5)
+        path(null, points, '#ffeddd', 2.4)
+        oval(r, -r, 2.6, 2.6, '#ff483a')
+      }
+      end()
+    }
+    const active = player.wind > 0 || player.swing > 0 || player.casting > 0
+    const a = (active ? player.aimFace : player.face) + TideView.yaw
+    const p = project(player.x, player.y)
+    const r = active ? 53 : 41
+    at(p.x + r * Math.cos(a), p.y + r * Math.sin(a) * TideView.pitch, Math.atan2(Math.sin(a) * TideView.pitch, Math.cos(a)))
+    path(active ? '#fffbe3' : '#ffd559', [-6,-8, 10,0, -6,8, -2,0], ink, 2)
+    if (active) path(null, [-13,-7,-8,0,-13,7], gold, 3)
+    end()
+  }
+  function bodies(target) {
     const units = g.units
       .filter((u) => u.hp || tower(u))
       .map((u) => ({ ...project(u.x, u.y), u }))
       .filter((q) => onscreen(q, 220))
     const heroes = units.filter((q) => q.u.type === 'hero')
     visible = units.concat(land.props.filter((q) => onscreen(q, 160))).sort((a, b) => a.y - b.y)
+    // 压低地表与兵潮的局部对比度，玩家和锁定对象留到最上层。
+    for (const { x, y, u } of heroes)
+      glow(x, y - 41, 78, u === player ? '#080f27d9' : '#080f2766')
     for (const { x, y, u } of units) {
       const r = u.r
       oval(x + 9, y + 4, r * 1.3, r * 0.52, '#0b102a4a')
@@ -299,11 +327,11 @@ function renderer(g, canvas, mini) {
         oval(x, y, r + 7, (r + 7) * 0.53, null, own ? '#ffd967' : palette[u.team], own ? 3.6 : 2.4)
         if (own) {
           oval(x, y, r + 12, (r + 12) * 0.53, '#ffde722b', white, 1)
-          path('#ffe278', [x - 10, y + 22, x, y + 29, x + 10, y + 22, x, y + 39], ink, 1.7)
         }
       }
     }
     for (const f of g.fx) {
+      if (heroes.length >= 6 && f.u !== player) continue
       if (f.kind !== 'dash' || !f.u.hp) continue
       const t = f.t / f.life
       for (let i = 0; i < 3; i++) {
@@ -314,7 +342,8 @@ function renderer(g, canvas, mini) {
         end()
       }
     }
-    for (const q of visible) {
+    const order = (q) => q.u === player ? 3 : q.u?.type === 'hero' ? (q.u === target ? 2 : 1) : 0
+    for (const q of visible.slice().sort((a, b) => order(a) - order(b))) {
       const { u, x, y } = q
       at(x, y)
       if (!u || tower(u)) {
@@ -331,16 +360,13 @@ function renderer(g, canvas, mini) {
             glow(0, -100 + Math.sin(g.time * 8 + x) * 5, 46 + Math.sin(g.time * 5 + x) * 8, '#ff9c36a0')
         }
       } else {
-        if (
-          u !== player &&
-          heroes.some((p) => p.u === player && y > p.y && y - p.y < 73 && Math.abs(p.x - x) < 42)
-        )
+        if (u.type === 'minion' && heroes.some(p => Math.abs(p.x - x) < 88 && Math.abs(y - p.y) < 90))
           ctx.globalAlpha = 0.55
-        if (u.type === 'hero') champion(u)
+        if (u.type === 'hero') champion(u, u === player ? '#ffe578' : u.team ? '#ff5a67' : '#59f6ee')
         else if (u.type === 'minion') soldier(u)
         else beast(u)
       }
-      if (u?.hit > 0) glow(0, -tall(u) * 0.48, u.r * 1.45, '#fff9d587')
+      if (u?.hit > 0) glow(0, -tall(u) * 0.48, u.r * 1.2, '#fff9d54c')
       end()
     }
     for (const s of g.supplies) {
@@ -367,11 +393,11 @@ function renderer(g, canvas, mini) {
         const p = project(f.x, f.y),
           t = f.t / f.life
         at(p.x, p.y - 29, f.a)
-        ctx.globalAlpha = t
-        for (let i = 0; i < 7; i++) {
+        ctx.globalAlpha = t * (heroes.length >= 6 ? 0.36 : 0.65)
+        for (let i = 0; i < 5; i++) {
           ctx.rotate(2.4)
           const d = f.r * (1 - t) * (i % 2 ? 0.65 : 1)
-          path(i % 2 ? f.color : white, [d, -2, d + t * 21, 0, d, 2])
+          path(i % 2 ? f.color : white, [d, -2, d + t * 14, 0, d, 2])
         }
         end()
       }
@@ -386,14 +412,15 @@ function renderer(g, canvas, mini) {
     ctx.fillText(str, x, y)
   }
   // 血条、数字与兵线共用屏幕矩形，优先保留玩家与英雄的信息。
-  function labels() {
+  function labels(target) {
     const boxes = (scene.labels = []),
       compact = scale < 0.88
     const entries = visible.filter((q) => q.u?.hp).map(({ u }) => ({ u, ...screen(u) }))
     const heroes = entries.filter((p) => p.u.type === 'hero')
     const intersects = (a, b) =>
       Math.abs(a.x - b.x) < (a.w + b.w) / 2 + 3 && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + 3
-    const avoid = heroes.map((p) => ({ x: p.x, y: p.y - 43 * scale, w: 39 * scale, h: 79 * scale }))
+    const crowded = heroes.length >= 6
+    const avoid = heroes.map((p) => ({ x: p.x, y: p.y - 43 * scale, w: 47 * scale, h: 89 * scale }))
     avoid.push({ x: width / 2, y: 32, w: compact ? 120 : 156, h: 96 })
     function place(x, y, w, h, attempts) {
       const rows = [0, -1, -2, 1, -3, 2, -4, 3, -5, 4]
@@ -418,15 +445,20 @@ function renderer(g, canvas, mini) {
       if (x < 0 || x > width || y < 0 || y > height + 70) continue
       const hero = u.type === 'hero',
         own = u === player
-      const w = hero ? (compact ? 65 : 76) : compact ? 66 : 94
+      const small = hero && crowded && !own && u !== target
+      const w = small ? (compact ? 35 : 46) : hero ? (compact ? 65 : 76) : compact ? 66 : 94
       const ideal = y - (hero && (u.kind === 2 || u.kind === 3) ? 101 : tall(u)) * scale - (hero ? 20 : 10)
-      const box = place(x, ideal, w + 4, hero ? (own ? 32 : 26) : 11, 10)
+      const box = place(x, ideal, w + 4, hero && !small ? (own ? 32 : 26) : 11, 10)
       if (!box) continue
       if (Math.abs(box.x - x) > 7 || Math.abs(box.y - ideal) > 10)
         path(null, [box.x, box.y + 5, x, y - tall(u) * scale * 0.81], own ? gold : '#d0f4ff91', 1.25)
       at(box.x, box.y)
       const c = own ? '#b9ff77' : palette[u.team]
-      if (hero) {
+      if (small) {
+        rect(-w/2, -4, w, 9, ink)
+        rect(1-w/2, -2, ((w-2)*u.hp)/u.max, 5, c)
+        if (u.shield > 0) rect(1-w/2, 2, (w-2)*Math.min(1, u.shield/u.max), 2, white)
+      } else if (hero) {
         if (own) {
           path(gold, [-w / 2 - 3, 0, -w / 2 - 3, 10, -w / 2 + 5, 10, -w / 2 + 5, 0], ink, 1)
           rect(-w / 2 - 1, 0, w + 2, 11, '#ffd461')
@@ -444,10 +476,17 @@ function renderer(g, canvas, mini) {
       }
       end()
     }
-    for (const f of g.fx) {
-      if (f.kind !== 'text') continue
+    const clusters = []
+    let budget = crowded ? (compact ? 3 : 5) : 9
+    for (let i = g.fx.length - 1; i >= 0 && budget; i--) {
+      const f = g.fx[i]
+      if (f.kind !== 'text' || (crowded && f.t < .2)) continue
       const p = screen(f)
       if (p.x < 0 || p.x > width || p.y < 0 || p.y > height) continue
+      if (crowded && /^\d+$/.test(f.text)) {
+        if (clusters.some(q => q.color === f.color && dist(q, f) < 34)) continue
+        clusters.push(f)
+      }
       const size = compact ? 14 : 18
       ctx.font = 'bold ' + size + 'px sans-serif'
       const box = place(
@@ -458,12 +497,13 @@ function renderer(g, canvas, mini) {
         6,
       )
       if (!box) continue
+      budget--
       ctx.globalAlpha = Math.min(1, f.t * 4)
       text(f.text, box.x, box.y + size * 0.33, f.color, size)
       ctx.globalAlpha = 1
     }
     for (const { x, y, u } of entries) {
-      if (u.type !== 'minion' || u.hp >= u.max || x < 0 || x > width || y < 0 || y > height) continue
+      if (crowded || u.type !== 'minion' || u.hp >= u.max || x < 0 || x > width || y < 0 || y > height) continue
       const box = place(x, y - 50 * scale, 25, 4, 1)
       if (!box) continue
       rect(box.x - 12, box.y - 2, 25, 5, ink)
@@ -522,16 +562,18 @@ function renderer(g, canvas, mini) {
     cameraFrame()
     at(ox, oy, 0, scale)
     water()
-    groundLayer(walk, focus || player.lock, aim)
-    bodies()
+    const target = focus || player.pending || player.lock
+    groundLayer(walk, target, aim)
+    bodies(target)
     if (player.hp && aim) {
       at(0, 0)
       ground(ctx)
       preview(aim)
       end()
     }
+    signals(target)
     end()
-    labels()
+    labels(target)
     map()
   }
   return scene
