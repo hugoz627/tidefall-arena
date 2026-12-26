@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>澜翎 · 逐潮剑客</title>
+    <link rel="icon" href="data:," />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          15px/1.6 system-ui,
+          sans-serif;
+        color: #dee7e7;
+        background: radial-gradient(ellipse at 50% 44%, #476272, #203747 48%, #0f1d2a 84%);
+        min-height: 100svh;
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+      }
+      header,
+      footer,
+      nav,
+      .turn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+      }
+      header {
+        justify-content: space-between;
+        padding: 20px 5vw;
+        border-bottom: 1px solid #ffffff21;
+      }
+      header h1 {
+        margin: 0;
+        font:
+          600 30px STSong,
+          serif;
+        letter-spacing: 0.18em;
+      }
+      small {
+        font: 14px system-ui;
+        color: #9ed9d3;
+        letter-spacing: 0.16em;
+      }
+      button,
+      a {
+        font: inherit;
+        padding: 7px 16px;
+        color: inherit;
+        border-radius: 5px;
+        background: transparent;
+        border: 1px solid #bcdde147;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      a:last-child {
+        color: #142233;
+        background: #f9da9a;
+      }
+      button:hover,
+      a:hover,
+      button[aria-pressed='true'] {
+        border-color: #6ee4d7;
+        background: #1b5c64;
+        color: white;
+      }
+      main {
+        min-height: 0;
+        display: grid;
+        place-items: center;
+        position: relative;
+        overflow: hidden;
+      }
+      canvas {
+        width: min(1440px, 100vw, 163svh);
+        max-height: max(310px, calc(100svh - 266px));
+        aspect-ratio: 16/9;
+        object-fit: contain;
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      footer {
+        padding: 0 12px 24px;
+        flex-direction: column;
+        gap: 14px;
+      }
+      nav {
+        flex-wrap: wrap;
+      }
+      output {
+        color: #b7cbd3;
+        font-variant-numeric: tabular-nums;
+        min-width: 170px;
+        text-align: center;
+      }
+      .turn button {
+        font-size: 19px;
+        padding: 1px 11px;
+      }
+      p {
+        margin: 0;
+        color: #a5bac6;
+        font-size: 13px;
+      }
+      @media (max-width: 680px) {
+        header {
+          padding: 13px 12px;
+        }
+        header h1 {
+          font-size: 23px;
+        }
+        small {
+          display: none;
+        }
+        button,
+        a {
+          font-size: 13px;
+          padding: 6px 10px;
+        }
+        canvas {
+          width: 144vw;
+          max-height: none;
+        }
+        main {
+          grid-template-columns: 100vw;
+        }
+        nav {
+          gap: 6px;
+        }
+        p {
+          max-width: 350px;
+          text-align: center;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>澜翎 <small>逐潮剑客</small></h1>
+      <nav><a href="index.html">原版对照</a><a href="index.html#lanling">操控澜翎参战</a></nav>
+    </header>
+    <main><canvas id="turntable" width="1280" height="720" aria-label="拖动角色查看十六个方向"></canvas></main>
+    <footer>
+      <div class="turn">
+        <button id="left" aria-label="向左转">‹</button>
+        <output>载入本地精灵…</output>
+        <button id="right" aria-label="向右转">›</button>
+      </div>
+      <nav id="clips"><button id="detail" value="detail">高清定帧</button></nav>
+      <nav>
+        <button id="playback">暂停</button><button id="step">下一帧</button><button id="all">连续演示</button>
+      </nav>
+      <p>拖动角色或按左右键转身，空格暂停。参战后选常规模式与澜翎，乱斗沿用随机抽取。</p>
+    </footer>
+    <script src="js/lanling.js"></script>
+    <script src="art/lanling/still.js"></script>
+    <script src="js/turntable.js"></script>
+  </body>
+</html>

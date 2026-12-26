@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const { resolve } = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { tmpdir } = require('node:os')
-const url = pathToFileURL(resolve(__dirname, '../index.html')).href
+const url = pathToFileURL(resolve(__dirname, '../index.html')).href + (process.env.LANLING ? '#lanling' : '')
 async function capture(browser, brawl) {
   const size = { width: 1280, height: 720 }
   const context = await browser.newContext({
@@ -17,13 +17,14 @@ async function capture(browser, brawl) {
   page.on('pageerror', (e) => errors.push(e.message))
   // 同回归用例，固定初始随机种子与乱斗抽签。
   await page.addInitScript(
-    (seed) => {
+    ([seed, sample]) => {
       Date.now = () => seed
-      Math.random = () => 0.2
+      Math.random = () => (sample ? 0 : 0.2)
     },
-    brawl ? 167 : 42,
+    [brawl ? 167 : 42, !!process.env.LANLING],
   )
   await page.goto(url)
+  if (process.env.LANLING) await page.evaluate(() => Lanling.ready)
   if (brawl) await page.click('#brawl')
   await page.click('#play')
   await page.click('#skip')

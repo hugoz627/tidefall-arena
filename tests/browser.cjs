@@ -3,13 +3,16 @@ const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright')
 const assert = require('node:assert/strict')
 const { pathToFileURL } = require('node:url')
 const { resolve } = require('node:path')
-const url = pathToFileURL(resolve(__dirname, '../index.html')).href
+const url = pathToFileURL(resolve(__dirname, '../index.html')).href + (process.env.LANLING ? '#lanling' : '')
 const failures = []
+const shots =
+  process.env.SHOTS ||
+  (process.env.LANLING ? resolve(__dirname, '../test-results/lanling') : resolve(__dirname, '../docs/screens'))
 async function exercise(browser, touch) {
   const viewport = touch ? { width: 844, height: 390 } : { width: 1440, height: 900 }
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, offline: true })
   const page = await context.newPage()
-  const shot = (name) => page.screenshot({ path: resolve(__dirname, '../docs/screens/' + name + '.png') })
+  const shot = (name) => page.screenshot({ path: resolve(shots, name + '.png') })
   const click = (selector) => (touch ? page.tap(selector) : page.click(selector))
   const button = async (name) => {
     const b = page.getByRole('button', { name, exact: true })
@@ -45,6 +48,7 @@ async function exercise(browser, touch) {
   )
   await context.route(/^https?:/, (route) => route.abort())
   await page.goto(url)
+  if (process.env.LANLING) await page.evaluate(() => Lanling.ready)
   const network = await context.newCDPSession(page)
   await network.send('Network.overrideNetworkState', {
     offline: true,

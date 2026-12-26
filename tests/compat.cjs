@@ -13,7 +13,10 @@ async function check(engine) {
       errors.push(r.request().url())
       return r.abort()
     })
-    await page.goto(pathToFileURL(resolve(__dirname, '../index.html')).href)
+    await page.goto(
+      pathToFileURL(resolve(__dirname, '../index.html')).href + (process.env.LANLING ? '#lanling' : ''),
+    )
+    if (process.env.LANLING) await page.evaluate(() => Lanling.ready)
     for (const mode of ['#standard', '#brawl']) {
       await page.click(mode)
       await page.click('#play')

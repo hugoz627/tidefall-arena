@@ -3,7 +3,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright')
 const { resolve } = require('node:path')
 const { pathToFileURL } = require('node:url')
 const assert = require('node:assert/strict')
-const url = pathToFileURL(resolve(__dirname, '../index.html')).href
+const url = pathToFileURL(resolve(__dirname, '../index.html')).href + (process.env.LANLING ? '#lanling' : '')
 async function run(browser, brawl) {
   const viewport = brawl ? { width: 1280, height: 720 } : { width: 1440, height: 900 }
   const context = await browser.newContext({ viewport, offline: true, hasTouch: brawl })
@@ -18,6 +18,7 @@ async function run(browser, brawl) {
     brawl ? 167 : 42,
   )
   await page.goto(url)
+  if (process.env.LANLING) await page.evaluate(() => Lanling.ready)
   if (brawl) await page.click('#brawl')
   await page.click('#play')
   await page.click('#skip')

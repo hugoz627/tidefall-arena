@@ -167,7 +167,18 @@ function unitPainter(g, b) {
   }
   const suits = ['#15618c', '#9e333e', '#935532', '#562f85', '#136f57', '#3e2b69']
   const cloth = ['#0fbbce', '#ed5927', '#ed9a37', '#9560dc', '#55be5b', '#c82c68']
+  function status(u) {
+    if (u.shield > 0) {
+      curve('#d0ffffaa', [-33, -62, -51, -17, -20, 2, 0, 3], 2)
+      curve('#d0ffff99', [33, -62, 51, -17, 20, 2, 0, 3], 2)
+    }
+    if (u.stun > 0) for (let j = 0; j < 3; j++) gem(Math.cos(g.time * 9 + j * 2.1) * 16, -93, 4, gold)
+  }
   function champion(u) {
+    if (u.kind === 0 && Lanling && Lanling.draw(ctx, Lanling.pose(u, g.time))) {
+      status(u)
+      return
+    }
     const k = u.kind,
       heavy = k === 2,
       mage = k === 3,
@@ -410,11 +421,7 @@ function unitPainter(g, b) {
       }
     }
     end()
-    if (u.shield > 0) {
-      curve('#d0ffffaa', [-33, -62, -51, -17, -20, 2, 0, 3], 2)
-      curve('#d0ffff99', [33, -62, 51, -17, 20, 2, 0, 3], 2)
-    }
-    if (u.stun > 0) for (let j = 0; j < 3; j++) gem(Math.cos(g.time * 9 + j * 2.1) * 16, -93, 4, gold)
+    status(u)
     end()
   }
   return { champion, soldier, beast, building }

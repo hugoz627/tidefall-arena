@@ -608,6 +608,8 @@ const Tide = (() => {
       u.pending = null
       u.face = u.aimFace = a
       u.casting = 0.36
+      // 仅记录施法姿势，命中与冷却仍由原有计时器决定。
+      u.castSlot = i
       u.swing = 0
       stats.cast++
       if (!u.bot) emit('cast', { i })
